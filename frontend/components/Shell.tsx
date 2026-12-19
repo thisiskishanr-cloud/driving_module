@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect } from "react";
-import { isStaff, useAuth } from "@/lib/auth";
+import { useEffect, useState } from "react";
+import { useAuth } from "@/lib/auth";
+import type { Role } from "@/lib/types";
 
 const NAV = [
   { href: "/timetable", label: "Timetable", show: () => true },
@@ -12,53 +13,174 @@ const NAV = [
   { href: "/enquiries", label: "Enquiries", show: (role: string) => role === "owner" || role === "office" },
 ];
 
+const ROLE_CHIP: Record<Role, string> = {
+  owner: "bg-butter text-ink",
+  office: "bg-sky text-ink",
+  instructor: "bg-lavender text-ink",
+  learner: "bg-mint text-ink",
+};
+
+export function BrandMark({ className = "h-7 w-7" }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 32 32"
+      fill="none"
+      aria-hidden="true"
+      className={className}
+    >
+      <circle cx="16" cy="16" r="14" fill="#F2A81D" />
+      <circle cx="16" cy="16" r="6" fill="#FAF6EF" />
+      <path
+        d="M16 4.5v3M16 24.5v3M4.5 16h3M24.5 16h3M7.9 7.9l2.1 2.1M22 22l2.1 2.1M24.1 7.9L22 10M10 22l-2.1 2.1"
+        stroke="#1C2420"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+      />
+      <circle cx="16" cy="16" r="2.2" fill="#0E6B5C" />
+    </svg>
+  );
+}
+
 export function Shell({ children }: { children: React.ReactNode }) {
   const { me, loading, logout } = useAuth();
   const pathname = usePathname();
   const router = useRouter();
+  const [menuOpen, setMenuOpen] = useState(false);
   const isLogin = pathname === "/login";
 
   useEffect(() => {
     if (!loading && !me && !isLogin) router.replace("/login");
   }, [loading, me, isLogin, router]);
 
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [pathname]);
+
   if (isLogin) return <>{children}</>;
-  if (loading || !me) return <div className="p-8 text-slate-500">Loading…</div>;
+  if (loading || !me) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-cream p-6">
+        <div className="flex items-center gap-3 rounded-[20px] bg-card px-6 py-4 shadow-soft">
+          <BrandMark className="h-6 w-6 animate-spin" />
+          <span className="text-sm font-medium text-ink-muted">Loading FirstGear…</span>
+        </div>
+      </div>
+    );
+  }
+
+  const navItems = NAV.filter((n) => n.show(me.role));
 
   return (
-    <div className="min-h-screen">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-7xl items-center gap-6 px-4 py-3">
-          <Link href="/timetable" className="text-lg font-bold text-brand-700">
-            FirstGear
-          </Link>
-          <nav className="flex gap-1">
-            {NAV.filter((n) => n.show(me.role)).map((n) => (
-              <Link
-                key={n.href}
-                href={n.href}
-                className={`rounded-md px-3 py-1.5 text-sm font-medium ${
-                  pathname.startsWith(n.href) ? "bg-brand-50 text-brand-700" : "text-slate-600 hover:bg-slate-100"
-                }`}
-              >
-                {n.label}
+    <div className="min-h-screen bg-cream text-ink">
+      <div className="mx-auto max-w-7xl px-3 pt-3 sm:px-6 sm:pt-4">
+        <header className="rounded-[20px] bg-card px-4 py-3 shadow-soft sm:px-5">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-5">
+              <Link href="/timetable" className="flex items-center gap-2.5 text-lg font-bold tracking-tight text-ink">
+                <BrandMark className="h-7 w-7 shrink-0" />
+                <span>FirstGear</span>
               </Link>
-            ))}
-          </nav>
-          <div className="ml-auto flex items-center gap-3 text-sm">
-            <span className="text-slate-600">
-              {me.full_name}{" "}
-              <span className={`rounded px-1.5 py-0.5 text-xs ${isStaff(me) ? "bg-amber-100 text-amber-800" : "bg-slate-100 text-slate-700"}`}>
-                {me.role}
-              </span>
-            </span>
-            <button onClick={logout} className="rounded-md border border-slate-300 px-2.5 py-1 hover:bg-slate-50">
-              Log out
-            </button>
+
+              <nav aria-label="Primary" className="hidden items-center gap-1 md:flex">
+                {navItems.map((n) => {
+                  const active = pathname.startsWith(n.href);
+                  return (
+                    <Link
+                      key={n.href}
+                      href={n.href}
+                      aria-current={active ? "page" : undefined}
+                      className={`rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors ${
+                        active ? "bg-primary text-white" : "text-ink-muted hover:bg-cream hover:text-ink"
+                      }`}
+                    >
+                      {n.label}
+                    </Link>
+                  );
+                })}
+              </nav>
+            </div>
+
+            <div className="flex items-center gap-2.5 text-sm">
+              <div className="hidden items-center gap-2 sm:flex">
+                <span className="font-medium text-ink">{me.full_name}</span>
+                <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${ROLE_CHIP[me.role]}`}>
+                  {me.role}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={logout}
+                className="hidden rounded-[12px] border border-line bg-cream/60 px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:bg-cream-dark md:inline-flex"
+              >
+                Log out
+              </button>
+              <button
+                type="button"
+                onClick={() => setMenuOpen((v) => !v)}
+                aria-expanded={menuOpen}
+                aria-controls="mobile-nav-menu"
+                aria-label={menuOpen ? "Close navigation menu" : "Open navigation menu"}
+                className="inline-flex items-center gap-1.5 rounded-[12px] border border-line bg-cream/60 px-3 py-1.5 text-xs font-semibold text-ink md:hidden"
+              >
+                <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true" className="h-4 w-4">
+                  {menuOpen ? (
+                    <path
+                      fillRule="evenodd"
+                      d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z"
+                      clipRule="evenodd"
+                    />
+                  ) : (
+                    <path
+                      fillRule="evenodd"
+                      d="M3 5a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 5a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 5a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1z"
+                      clipRule="evenodd"
+                    />
+                  )}
+                </svg>
+                <span>Menu</span>
+              </button>
+            </div>
           </div>
-        </div>
-      </header>
-      <main className="mx-auto max-w-7xl px-4 py-6">{children}</main>
+
+          {menuOpen && (
+            <nav id="mobile-nav-menu" aria-label="Mobile primary" className="mt-3 border-t border-line pt-3 md:hidden">
+              <div className="flex flex-col gap-1">
+                {navItems.map((n) => {
+                  const active = pathname.startsWith(n.href);
+                  return (
+                    <Link
+                      key={n.href}
+                      href={n.href}
+                      aria-current={active ? "page" : undefined}
+                      className={`rounded-full px-3.5 py-2 text-sm font-medium ${
+                        active ? "bg-primary text-white" : "text-ink-muted hover:bg-cream hover:text-ink"
+                      }`}
+                    >
+                      {n.label}
+                    </Link>
+                  );
+                })}
+              </div>
+              <div className="mt-3 flex items-center justify-between border-t border-line pt-3">
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-medium text-ink">{me.full_name}</span>
+                  <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${ROLE_CHIP[me.role]}`}>
+                    {me.role}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={logout}
+                  className="rounded-[12px] border border-line bg-cream/60 px-3 py-1.5 text-xs font-medium text-ink hover:bg-cream-dark"
+                >
+                  Log out
+                </button>
+              </div>
+            </nav>
+          )}
+        </header>
+      </div>
+      <main className="mx-auto max-w-7xl px-3 py-5 sm:px-6 sm:py-7">{children}</main>
     </div>
   );
 }

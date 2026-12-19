@@ -1,17 +1,82 @@
 @import "tailwindcss";
 
 @theme {
-  --color-brand-50: #eef6ff;
-  --color-brand-100: #d9eaff;
-  --color-brand-500: #2563eb;
-  --color-brand-600: #1d4ed8;
-  --color-brand-700: #1e40af;
+  --color-cream: #FAF6EF;
+  --color-cream-dark: #F2ECE1;
+  --color-card: #FFFFFF;
+  --color-ink: #1C2420;
+  --color-ink-muted: #525E58;
+  --color-line: #E6DFD3;
+
+  --color-primary: #0E6B5C;
+  --color-primary-hover: #0A5448;
+  --color-accent: #F2A81D;
+
+  --color-mint: #D9EFE3;
+  --color-butter: #FBEBC8;
+  --color-rose: #F9DEDC;
+  --color-lavender: #E4DEF7;
+  --color-sky: #DCEBF9;
+  --color-peach: #FBE3D3;
+
+  --radius-card: 20px;
+  --radius-button: 12px;
+
+  --shadow-soft: 0 4px 20px -2px rgb(28 36 32 / 0.06), 0 1px 3px rgb(28 36 32 / 0.04);
+  --shadow-float: 0 10px 30px -6px rgb(28 36 32 / 0.08), 0 2px 6px rgb(28 36 32 / 0.04);
 }
 
-body {
-  @apply bg-slate-50 text-slate-900 antialiased;
+@layer base {
+  body {
+    background-color: var(--color-cream);
+    color: var(--color-ink);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+
+  button:not(:disabled),
+  a[href] {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
 }
 
 .buffer-stripes {
-  background-image: repeating-linear-gradient(45deg, rgb(148 163 184 / 0.25) 0 6px, transparent 6px 12px);
+  background-image: repeating-linear-gradient(
+    45deg,
+    rgb(14 107 92 / 0.1) 0 5px,
+    rgb(250 246 239 / 0.7) 5px 10px
+  );
+}
+
+/* Native <progress> styling per modern-web-guidance */
+progress.fg-progress {
+  appearance: none;
+  border: 0 solid;
+  overflow: clip;
+  border-radius: 9999px;
+  background-color: var(--color-cream-dark);
+  height: 8px;
+  width: 100%;
+}
+
+progress.fg-progress::-webkit-progress-bar {
+  background: transparent;
+}
+
+progress.fg-progress::-webkit-progress-value {
+  background-color: var(--progress-fill, var(--color-primary));
+  border-radius: 9999px;
+  transition: inline-size 0.3s ease;
+}
+
+progress.fg-progress::-moz-progress-bar {
+  background-color: var(--progress-fill, var(--color-primary));
+  border-radius: 9999px;
+  transition: inline-size 0.3s ease;
 }
