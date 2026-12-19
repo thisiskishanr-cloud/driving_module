@@ -1,0 +1,4 @@
+# Only for this offline tool; the web app does not use these.
+numpy
+pillow
+scipy

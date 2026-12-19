@@ -306,11 +306,8 @@ function ShowroomCar({
       />
     );
   }
-  if (photo.status === "loading") {
-    return <div className="absolute inset-x-[10%] bottom-[20%] top-[38%] animate-pulse rounded-[40%_40%_14%_14%] bg-neutral-200/70" />;
-  }
   if (photo.status === "missing" || failed) {
-    return <SlotMessage dim={dim} title={slide.makeModel} body={`No photo of the ${slide.makeModel} is available yet.`} />;
+    return <StudioPlaceholder dim={dim} model={slide.makeModel} />;
   }
 
   if (photo.kind === "cutout" && photo.meta) {
@@ -390,13 +387,39 @@ function ShowroomCar({
         onError={() => setFailed(true)}
         className={`sr-photo h-full w-full rounded-[20px] object-cover transition-opacity duration-700 ${loaded ? "opacity-100" : "opacity-0"}`}
       />
-      {photo.credit && (
-        <figcaption className="absolute -bottom-6 right-0 text-[10px] text-slate-500/80">
-          <a href={photo.credit.href} target="_blank" rel="noreferrer" className="pointer-events-auto hover:text-racing hover:underline">
-            {photo.credit.label}
-          </a>
-        </figcaption>
-      )}
+    </figure>
+  );
+}
+
+/**
+ * Shown for a fleet model that has no studio cut-out yet: a neutral line drawing (not a
+ * photo of any particular car) on the showroom floor, labelled with the real model name.
+ */
+function StudioPlaceholder({ model, dim }: { model: string; dim: string }) {
+  return (
+    <figure className={`sr-car absolute bottom-[19%] left-1/2 m-0 w-[min(76%,560px)] -translate-x-1/2 sm:bottom-[15%] ${dim}`}>
+      <div aria-hidden="true" className="sr-shadow absolute -bottom-[6%] left-[6%] h-[14%] w-[88%] opacity-60" />
+      <svg viewBox="0 0 600 216" className="relative block w-full" role="img" aria-label={`${model}: studio photo coming soon`}>
+        <path
+          d="M34 168V140c0-16 12-24 36-28l90-14c40-32 76-48 120-52l150-2c36 0 56 12 76 40l22 28c24 6 38 16 38 34v22h-60a46 46 0 0 0-92 0H186a46 46 0 0 0-92 0Z"
+          fill="rgb(255 255 255 / 0.75)"
+          stroke="rgb(18 18 20 / 0.16)"
+          strokeWidth="2"
+          strokeLinejoin="round"
+        />
+        <path d="M184 100c32-26 58-38 98-40l138-2c28 0 42 10 58 34Z" fill="rgb(18 18 20 / 0.06)" stroke="rgb(18 18 20 / 0.12)" strokeWidth="1.5" />
+        <path d="M330 58v40" stroke="rgb(18 18 20 / 0.12)" strokeWidth="1.5" />
+        {[140, 460].map((cx) => (
+          <g key={cx}>
+            <circle cx={cx} cy="168" r="38" fill="rgb(18 18 20 / 0.82)" />
+            <circle cx={cx} cy="168" r="22" fill="#e9e9ec" />
+            <circle cx={cx} cy="168" r="5" fill="rgb(18 18 20 / 0.5)" />
+          </g>
+        ))}
+      </svg>
+      {!dim && <figcaption className="absolute -top-9 right-0 rounded-full bg-white/85 px-3 py-1 text-[11px] font-medium text-slate-500 shadow-[0_6px_16px_-10px_rgb(18_18_20/0.5)]">
+        Studio photo coming soon
+      </figcaption>}
     </figure>
   );
 }

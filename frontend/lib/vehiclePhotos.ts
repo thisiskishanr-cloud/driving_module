@@ -1,16 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useMemo } from "react";
 
 /**
- * Finds a genuine photo of the exact vehicle model stored in `vehicles.make_model`.
+ * Studio images of the vehicle models stored in `vehicles.make_model`.
  *
- * 1. Local studio cut-outs (best result): drop a transparent side-profile PNG/WebP into
- *    `frontend/public/vehicles/` and register it below, keyed by make_model in lower case.
- *    These render free-standing on the dashboard floor with a ground shadow.
- * 2. Otherwise the browser looks the exact model up on Wikipedia/Wikimedia Commons (freely
- *    licensed photos) and shows the lead photo of that model's article, credited.
- * 3. If neither finds that model, the UI says so. It never substitutes a different car.
+ * Drop a transparent side-profile cut-out into `frontend/public/vehicles/` (make one with
+ * `tools/vehicle-cutout/cutout.py`) and register it below, keyed by make_model in lower case.
+ * A model with no cut-out shows a neutral placeholder; a different car is never substituted.
  */
 /**
  * Wheels of a cut-out, so the showroom can roll them as the car glides. Values are in the
@@ -35,7 +32,7 @@ export interface CutoutMeta {
 }
 
 // A plain path is a transparent cut-out; { src, kind: "photo" } is a normal photo with a background.
-type LocalPhoto = string | ({ src: string; kind: "cutout" | "photo" } & Partial<{ meta: CutoutMeta }>);
+export type LocalPhoto = string | ({ src: string; kind: "cutout" | "photo" } & Partial<{ meta: CutoutMeta }>);
 export const LOCAL_VEHICLE_PHOTOS: Record<string, LocalPhoto> = {
   // "hyundai grand i10": "/vehicles/hyundai-grand-i10-side.png",
   // Supplied Toyota Yaris photo, white background removed (car + separately cut wheels).
@@ -115,121 +112,55 @@ for (const [alias, key] of [
 }
 
 export type VehiclePhoto =
-  | { status: "loading" }
   | { status: "missing" }
-  | {
-      status: "ready";
-      src: string;
-      kind: "cutout" | "photo";
-      meta?: CutoutMeta;
-      credit?: { label: string; href: string };
-    };
+  | { status: "ready"; src: string; kind: "cutout" | "photo"; meta?: CutoutMeta };
 
 // Trim suffixes that are trims/gearboxes, not models ("Tata Tiago AMT" -> "Tata Tiago").
 const TRIM_SUFFIX = /\s+(amt|at|mt|cvt|dct|cng|ev|diesel|petrol|automatic|manual)$/i;
 export const normaliseModel = (makeModel: string) => makeModel.trim().replace(/\s+/g, " ").replace(TRIM_SUFFIX, "");
 
-const CACHE_KEY = "firstgear.vehiclePhotos.v1";
-const memory = new Map<string, VehiclePhoto>();
+/** Lower-case words, with the spellings fleets use for the same model folded together. */
+function words(s: string): string[] {
+  return s
+    .toLowerCase()
+    .replace(/s[\s-]?presso/g, "spresso")
+    .replace(/[^a-z0-9]+/g, " ")
+    .split(" ")
+    .filter(Boolean);
+}
+const MAKERS = new Set(["maruti", "suzuki", "toyota", "hyundai", "tata", "honda", "mahindra", "kia"]);
+/** Words that turn a matching name into a different car ("Swift Dzire", "Yaris Cross", "Alto 800"). */
+const DIFFERENT_CAR = new Set(["dzire", "cross", "800", "sedan"]);
 
-function readCache(): Record<string, VehiclePhoto> {
-  try {
-    return JSON.parse(window.sessionStorage.getItem(CACHE_KEY) ?? "{}");
-  } catch {
-    return {};
+/**
+ * Finds the studio cut-out for a fleet vehicle's make_model. Exact names match first; otherwise
+ * every model word of a registered car must appear in the name ("Toyota Yaris VX CVT" -> Yaris,
+ * "Swift VXi" -> Swift), and names that describe a different car never match.
+ */
+export function findLocalPhoto(makeModel: string): LocalPhoto | undefined {
+  const exact = LOCAL_VEHICLE_PHOTOS[makeModel.trim().toLowerCase()] ?? LOCAL_VEHICLE_PHOTOS[normaliseModel(makeModel).toLowerCase()];
+  if (exact) return exact;
+  const have = new Set(words(makeModel));
+  let best: { photo: LocalPhoto; score: number } | undefined;
+  for (const [key, photo] of Object.entries(LOCAL_VEHICLE_PHOTOS)) {
+    const model = words(key).filter((w) => !MAKERS.has(w));
+    if (model.length === 0 || !model.every((w) => have.has(w))) continue;
+    if ([...have].some((w) => DIFFERENT_CAR.has(w) && !model.includes(w))) continue;
+    if (!best || model.length > best.score) best = { photo, score: model.length };
   }
-}
-function writeCache(key: string, value: VehiclePhoto) {
-  try {
-    const all = readCache();
-    all[key] = value;
-    window.sessionStorage.setItem(CACHE_KEY, JSON.stringify(all));
-  } catch {
-    /* storage full or disabled: memory cache still works */
-  }
+  return best?.photo;
 }
 
-interface WikiPage {
-  title: string;
-  index?: number;
-  fullurl?: string;
-  thumbnail?: { source: string; width: number; height: number };
-}
-
-/** True when the article title names the same model (all words of the model appear in it). */
-function sameModel(model: string, title: string) {
-  const words = (s: string) => s.toLowerCase().replace(/[^a-z0-9 ]/g, " ").split(" ").filter(Boolean);
-  const t = new Set(words(title));
-  // Tolerate the maker being dropped from the title (e.g. "Suzuki Dzire" for "Maruti Suzuki Dzire").
-  // Generation tags like "6G" are often not in the article title ("Honda Activa").
-  const required = words(model).filter((w) => w !== "maruti" && !/^\d+g$/.test(w));
-  return required.length > 0 && required.every((w) => t.has(w));
-}
-
-async function lookUpWikipedia(model: string, signal: AbortSignal): Promise<VehiclePhoto> {
-  const qs = new URLSearchParams({
-    action: "query",
-    format: "json",
-    origin: "*",
-    generator: "search",
-    gsrsearch: model,
-    gsrlimit: "5",
-    gsrnamespace: "0",
-    prop: "pageimages|info",
-    inprop: "url",
-    piprop: "thumbnail",
-    pithumbsize: "1600",
-    pilicense: "free",
-  });
-  const res = await fetch(`https://en.wikipedia.org/w/api.php?${qs}`, { signal });
-  // Rate limits / outages are not an answer about the model: throw so nothing is cached.
-  if (!res.ok) throw new Error(`Photo lookup failed (${res.status})`);
-  const data = (await res.json()) as { query?: { pages?: Record<string, WikiPage> } };
-  const pages = Object.values(data.query?.pages ?? {}).sort((a, b) => (a.index ?? 99) - (b.index ?? 99));
-  const hit = pages.find((p) => p.thumbnail && sameModel(model, p.title));
-  if (!hit?.thumbnail) return { status: "missing" };
-  return {
-    status: "ready",
-    kind: "photo",
-    src: hit.thumbnail.source,
-    credit: { label: `Photo: ${hit.title} · Wikipedia`, href: hit.fullurl ?? `https://en.wikipedia.org/wiki/${encodeURIComponent(hit.title)}` },
-  };
-}
-
+/**
+ * The clean studio image for a vehicle, from the cut-outs bundled in public/vehicles only.
+ * There is no internet lookup: a model without a cut-out shows a neutral placeholder instead
+ * of a random photo.
+ */
 export function useVehiclePhoto(makeModel: string | null | undefined): VehiclePhoto {
-  const key = makeModel ? normaliseModel(makeModel).toLowerCase() : "";
-  const [photo, setPhoto] = useState<VehiclePhoto>(() => (key ? memory.get(key) ?? { status: "loading" } : { status: "missing" }));
-
-  useEffect(() => {
-    if (!key || !makeModel) {
-      setPhoto({ status: "missing" });
-      return;
-    }
-    const local = LOCAL_VEHICLE_PHOTOS[makeModel.trim().toLowerCase()] ?? LOCAL_VEHICLE_PHOTOS[key];
-    if (local) {
-      setPhoto(typeof local === "string" ? { status: "ready", kind: "cutout", src: local } : { status: "ready", ...local });
-      return;
-    }
-    const cached = memory.get(key) ?? readCache()[key];
-    if (cached && cached.status !== "loading") {
-      memory.set(key, cached);
-      setPhoto(cached);
-      return;
-    }
-    setPhoto({ status: "loading" });
-    const ctrl = new AbortController();
-    lookUpWikipedia(normaliseModel(makeModel), ctrl.signal)
-      .then((p) => {
-        memory.set(key, p);
-        writeCache(key, p);
-        setPhoto(p);
-      })
-      .catch((e) => {
-        // Shown as "no photo" for now; not cached, so the next visit tries again.
-        if ((e as Error).name !== "AbortError") setPhoto({ status: "missing" });
-      });
-    return () => ctrl.abort();
-  }, [key, makeModel]);
-
-  return photo;
+  return useMemo(() => {
+    if (!makeModel) return { status: "missing" };
+    const local = findLocalPhoto(makeModel);
+    if (!local) return { status: "missing" };
+    return typeof local === "string" ? { status: "ready", kind: "cutout", src: local } : { status: "ready", ...local };
+  }, [makeModel]);
 }
