@@ -11,7 +11,7 @@ from app.core.migration_helpers import base_columns, create_branch_index
 revision = "money_0001"
 down_revision = None
 branch_labels = ("money",)
-depends_on = ("core_0001", "learners_0001", "courses_0001", "lessons_0002", "enquiries_0001", "licence_0001")
+depends_on = ("lessons_0002",)
 
 
 def upgrade() -> None:
