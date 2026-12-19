@@ -13,10 +13,12 @@ import logging
 from datetime import date, time, timedelta
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 
 from app.core import registry, users
 from app.core.context import Context
 from app.core.db import SessionLocal
+from app.core.errors import DomainError
 from app.core.models import Branch, User
 from app.core.money import rupees
 from app.core.principal import Principal, Role
@@ -47,6 +49,15 @@ from app.modules.progress.schemas import SkillRatingIn
 
 log = logging.getLogger("firstgear.seed")
 DEMO_PASSWORD = "FirstGear@123"
+
+
+def _savepoint_step(db, label: str, fn) -> None:
+    """Run one seed step inside a SAVEPOINT so an already-populated DB never rolls back the whole seed."""
+    try:
+        with db.begin_nested():
+            fn()
+    except (DomainError, IntegrityError) as exc:
+        log.warning("seed step %s skipped (%s)", label, exc)
 
 COURSES = [
     dict(code="TWO_WHEELER", name="Two-Wheeler", vehicle_type="two_wheeler", billing_mode="package",
@@ -135,9 +146,13 @@ def _seed_learner_licences(db, branch_id, today: date, enrollment_of: dict[str, 
         if db.scalar(select(LicenceCase.id).where(LicenceCase.enrollment_id == enrollment.id)):
             continue
         issued = today - timedelta(days=days_ago)
-        case = licence.create_case(ctx, CaseCreate(enrollment_id=enrollment.id, applied_on=issued - timedelta(days=7),
-                                                   application_number=f"KL07-LL-{issued:%Y}-{4100 + i}"))
-        licence.issue_ll(ctx, case.id, IssueLLIn(ll_number=f"KL07/{issued:%Y}/00{4100 + i}", ll_issue_date=issued))
+
+        def _do(enrollment=enrollment, issued=issued, i=i):
+            case = licence.create_case(ctx, CaseCreate(enrollment_id=enrollment.id, applied_on=issued - timedelta(days=7),
+                                                       application_number=f"KL07-LL-{issued:%Y}-{4100 + i}"))
+            licence.issue_ll(ctx, case.id, IssueLLIn(ll_number=f"KL07/{issued:%Y}/00{4100 + i}", ll_issue_date=issued))
+
+        _savepoint_step(db, f"licence:{name}", _do)
 
 
 def _rating_for(name: str, k: int, n: int, vehicle_type: str) -> dict:
@@ -166,27 +181,35 @@ def _seed_progress(db, branch_id, now, enrollment_of: dict[str, Enrollment]) -> 
                 continue
             instructor = db.get(Instructor, lesson.instructor_id)
             ctx = _as(db, branch_id, instructor.user_id, Role.instructor, SystemClock())
-            progress.rate_lesson(ctx, SkillRatingIn(lesson_id=lesson.id, **_rating_for(name, k, len(done),
-                                                                                        lesson.vehicle_type)))
+
+            def _rate(ctx=ctx, lesson=lesson, name=name, k=k, total=len(done)):
+                progress.rate_lesson(ctx, SkillRatingIn(lesson_id=lesson.id, **_rating_for(name, k, total,
+                                                                                            lesson.vehicle_type)))
+
+            _savepoint_step(db, f"rating:{name}:{lesson.id}", _rate)
     # Practice tests: (days ago, share answered correctly), taken by the learner themselves.
     plan = {"Vikram Iyer": [(5, 0.6), (2, 0.87)], "Kiran Joseph": [(4, 0.47)], "Priya Varghese": [(1, 0.73)]}
     for name, attempts in plan.items():
         learner = db.get(Learner, enrollment_of[name].learner_id)
         if db.scalar(select(PracticeAttempt.id).where(PracticeAttempt.learner_id == learner.id)):
             continue
-        for days_ago, share in attempts:
-            started = now - timedelta(days=days_ago)
-            attempt = progress.start_attempt(_as(db, branch_id, learner.user_id, Role.learner, FixedClock(started)))
-            later = _as(db, branch_id, learner.user_id, Role.learner, FixedClock(started + timedelta(minutes=7)))
-            qs = progress.attempt_questions(later, attempt)
-            right = round(share * len(qs))
-            answers = [q.correct_index if i < right else (q.correct_index + 1) % len(q.options)
-                       for i, q in enumerate(qs)]
-            progress.submit_attempt(later, attempt.id, answers)
+
+        def _practice(learner=learner, attempts=attempts):
+            for days_ago, share in attempts:
+                started = now - timedelta(days=days_ago)
+                attempt = progress.start_attempt(_as(db, branch_id, learner.user_id, Role.learner, FixedClock(started)))
+                later = _as(db, branch_id, learner.user_id, Role.learner, FixedClock(started + timedelta(minutes=7)))
+                qs = progress.attempt_questions(later, attempt)
+                right = round(share * len(qs))
+                answers = [q.correct_index if i < right else (q.correct_index + 1) % len(q.options)
+                           for i, q in enumerate(qs)]
+                progress.submit_attempt(later, attempt.id, answers)
+
+        _savepoint_step(db, f"practice:{name}", _practice)
 
 
 def _seed_tests(db, branch_id, today: date, enrollment_of: dict[str, Enrollment], staff: dict[str, User]) -> None:
-    def case_of(name: str) -> LicenceCase:
+    def case_of(name: str) -> LicenceCase | None:
         return db.scalar(select(LicenceCase).where(LicenceCase.enrollment_id == enrollment_of[name].id))
 
     office, owner = staff["office"], staff["owner"]
@@ -196,28 +219,39 @@ def _seed_tests(db, branch_id, today: date, enrollment_of: dict[str, Enrollment]
 
     # Neha: tested 50 days ago, pass recorded by the office, verified by the owner the next day.
     neha = case_of("Neha Thomas")
-    if neha.status == "ll_issued":
-        test_day = today - timedelta(days=50)
-        _, attempt = licence.book_test(as_office(FixedClock(ist_datetime(test_day - timedelta(days=5), time(9)))),
-                                       neha.id, BookTestIn(starts_at=ist_datetime(test_day, time(9))))
-        licence.record_result(as_office(FixedClock(ist_datetime(test_day, time(12)))), attempt.id,
-                              RecordResultIn(result="pass", document_reference="RTO-EKM/DT/2026/88412"))
-        licence.verify_pass(_as(db, branch_id, owner.id, Role.owner, FixedClock(ist_datetime(test_day, time(17)))),
-                            attempt.id, "KL07 20260012345")
+    if neha is not None and neha.status == "ll_issued":
+        def _neha():
+            test_day = today - timedelta(days=50)
+            _, attempt = licence.book_test(as_office(FixedClock(ist_datetime(test_day - timedelta(days=5), time(9)))),
+                                           neha.id, BookTestIn(starts_at=ist_datetime(test_day, time(9))))
+            licence.record_result(as_office(FixedClock(ist_datetime(test_day, time(12)))), attempt.id,
+                                  RecordResultIn(result="pass", document_reference="RTO-EKM/DT/2026/88412"))
+            licence.verify_pass(_as(db, branch_id, owner.id, Role.owner, FixedClock(ist_datetime(test_day, time(17)))),
+                                attempt.id, "KL07 20260012345")
+
+        _savepoint_step(db, "test:Neha Thomas", _neha)
+
     # Kiran: failed three days ago -> extra-lesson suggestion, retest allowed after 7 days.
     kiran = case_of("Kiran Joseph")
-    if kiran.status == "ll_issued":
-        test_day = today - timedelta(days=3)
-        _, attempt = licence.book_test(as_office(FixedClock(ist_datetime(test_day - timedelta(days=1), time(8)))),
-                                       kiran.id, BookTestIn(starts_at=ist_datetime(test_day, time(9))))
-        licence.record_result(as_office(FixedClock(ist_datetime(test_day, time(12)))), attempt.id,
-                              RecordResultIn(result="fail", document_reference="RTO-EKM/DT/2026/90127",
-                                             notes="Failed the 'H' track: stalled on the incline, touched a pole."))
+    if kiran is not None and kiran.status == "ll_issued":
+        def _kiran():
+            test_day = today - timedelta(days=3)
+            _, attempt = licence.book_test(as_office(FixedClock(ist_datetime(test_day - timedelta(days=1), time(8)))),
+                                           kiran.id, BookTestIn(starts_at=ist_datetime(test_day, time(9))))
+            licence.record_result(as_office(FixedClock(ist_datetime(test_day, time(12)))), attempt.id,
+                                  RecordResultIn(result="fail", document_reference="RTO-EKM/DT/2026/90127",
+                                                 notes="Failed the 'H' track: stalled on the incline, touched a pole."))
+
+        _savepoint_step(db, "test:Kiran Joseph", _kiran)
+
     # Vikram: test booked in five days on his practised car; his LL expires in about 18 days.
     vikram = case_of("Vikram Iyer")
-    if vikram.status == "ll_issued":
-        licence.book_test(as_office(SystemClock()), vikram.id,
-                          BookTestIn(starts_at=ist_datetime(today + timedelta(days=5), time(11))))
+    if vikram is not None and vikram.status == "ll_issued":
+        def _vikram():
+            licence.book_test(as_office(SystemClock()), vikram.id,
+                              BookTestIn(starts_at=ist_datetime(today + timedelta(days=5), time(11))))
+
+        _savepoint_step(db, "test:Vikram Iyer", _vikram)
 
 
 def run() -> None:
@@ -283,17 +317,26 @@ def run() -> None:
         if not has_lessons("Vikram Iyer"):
             # 18 completed + 1 no-show = 19 of 20 consumed; tomorrow's lesson is his last covered one,
             # so any further booking is auto-flagged EXTRA_LESSON at ₹450.
-            for k in range(19):
-                _history(db, branch.id, enrollment_of["Vikram Iyer"], today - timedelta(days=26 - k), time(10, 0),
-                         "no_show" if k == 7 else "completed")
+            def _vikram_history():
+                for k in range(19):
+                    _history(db, branch.id, enrollment_of["Vikram Iyer"], today - timedelta(days=26 - k), time(10, 0),
+                             "no_show" if k == 7 else "completed")
+
+            _savepoint_step(db, "history:Vikram Iyer", _vikram_history)
         if not has_lessons("Neha Thomas"):
-            for days_ago in (60, 58):          # refresher lessons before her RTO test
-                _history(db, branch.id, enrollment_of["Neha Thomas"], today - timedelta(days=days_ago), time(10, 0),
-                         "completed")
+            def _neha_history():
+                for days_ago in (60, 58):          # refresher lessons before her RTO test
+                    _history(db, branch.id, enrollment_of["Neha Thomas"], today - timedelta(days=days_ago), time(10, 0),
+                             "completed")
+
+            _savepoint_step(db, "history:Neha Thomas", _neha_history)
         if not has_lessons("Kiran Joseph"):
-            for days_ago, outcome in ((6, "completed"), (4, "late_cancel"), (2, "completed")):
-                _history(db, branch.id, enrollment_of["Kiran Joseph"], today - timedelta(days=days_ago), time(13, 0),
-                         outcome)
+            def _kiran_history():
+                for days_ago, outcome in ((6, "completed"), (4, "late_cancel"), (2, "completed")):
+                    _history(db, branch.id, enrollment_of["Kiran Joseph"], today - timedelta(days=days_ago), time(13, 0),
+                             outcome)
+
+            _savepoint_step(db, "history:Kiran Joseph", _kiran_history)
 
         # --- tomorrow: the busy 07:00 block and a normal day around it ---------------------
         tomorrow = today + timedelta(days=1)
@@ -313,7 +356,11 @@ def run() -> None:
         for name, at, kw in plan:
             if fresh[name]:
                 day = tomorrow + timedelta(days=1) if (name, at) == ("Priya Varghese", time(17, 0)) else tomorrow
-                _book(db, branch.id, clock, enrollment_of[name], day, at, **kw)
+                _savepoint_step(
+                    db,
+                    f"tomorrow:{name}:{at}",
+                    lambda name=name, day=day, at=at, kw=kw: _book(db, branch.id, clock, enrollment_of[name], day, at, **kw),
+                )
 
         # --- skill ratings, practice tests, RTO tests --------------------------------------
         _seed_progress(db, branch.id, now, enrollment_of)
@@ -398,20 +445,24 @@ def run() -> None:
             norm_phone = enquiries.normalize_phone(spec["phone"])
             if db.scalar(select(Enquiry).where(Enquiry.phone == norm_phone)) is not None:
                 continue
-            target_status = spec.pop("target_status")
-            lost_reason = spec.pop("lost_reason", None)
-            course_code = spec.pop("course_code")
-            enq = enquiries.create_enquiry(
-                ctx, EnquiryCreate(course_id=course_by_code[course_code].id, **spec)
-            )
-            if target_status in ("contacted", "enrolled"):
-                enquiries.transition_status(ctx, enq.id, TransitionStatusIn(status="contacted"))
-            if target_status == "enrolled":
-                enquiries.convert_to_learner(ctx, enq.id, ConvertEnquiryIn())
-            elif target_status == "lost":
-                enquiries.transition_status(
-                    ctx, enq.id, TransitionStatusIn(status="lost", lost_reason=lost_reason)
+
+            def _enq(spec=dict(spec)):
+                target_status = spec.pop("target_status")
+                lost_reason = spec.pop("lost_reason", None)
+                course_code = spec.pop("course_code")
+                enq = enquiries.create_enquiry(
+                    ctx, EnquiryCreate(course_id=course_by_code[course_code].id, **spec)
                 )
+                if target_status in ("contacted", "enrolled"):
+                    enquiries.transition_status(ctx, enq.id, TransitionStatusIn(status="contacted"))
+                if target_status == "enrolled":
+                    enquiries.convert_to_learner(ctx, enq.id, ConvertEnquiryIn())
+                elif target_status == "lost":
+                    enquiries.transition_status(
+                        ctx, enq.id, TransitionStatusIn(status="lost", lost_reason=lost_reason)
+                    )
+
+            _savepoint_step(db, f"enquiry:{spec['name']}", _enq)
 
         # Karthik joined from an enquiry and has just applied for his learner's licence.
         karthik = db.scalar(select(Learner).where(Learner.full_name == "Karthik Pillai"))
@@ -419,9 +470,18 @@ def run() -> None:
             for enrollment in db.scalars(select(Enrollment).where(Enrollment.learner_id == karthik.id)).all():
                 if (not enrollment.course.code.startswith("TRIAL_") and not db.scalar(
                         select(LicenceCase.id).where(LicenceCase.enrollment_id == enrollment.id))):
-                    licence.create_case(ctx, CaseCreate(enrollment_id=enrollment.id,
-                                                        applied_on=today - timedelta(days=2),
-                                                        application_number="KL07-LL-2026-4188"))
+                    _savepoint_step(
+                        db,
+                        f"licence:Karthik:{enrollment.id}",
+                        lambda enrollment=enrollment: licence.create_case(
+                            ctx,
+                            CaseCreate(
+                                enrollment_id=enrollment.id,
+                                applied_on=today - timedelta(days=2),
+                                application_number="KL07-LL-2026-4188",
+                            ),
+                        ),
+                    )
 
         db.commit()
     log.info("seed complete (demo password for every account: %s)", DEMO_PASSWORD)
