@@ -9,17 +9,25 @@ import type { Instructor, Lesson } from "@/lib/types";
 
 const OPEN = 6 * 60;
 const CLOSE = 20 * 60;
-const PX_PER_MIN = 1.1;
+const PX_PER_MIN = 1.15;
 const HOURS = Array.from({ length: (CLOSE - OPEN) / 60 + 1 }, (_, i) => OPEN / 60 + i);
 
 const STATUS_STYLE: Record<Lesson["status"], string> = {
-  scheduled: "bg-brand-500 text-white border-brand-700",
-  completed: "bg-emerald-500 text-white border-emerald-700",
-  no_show: "bg-rose-500 text-white border-rose-700",
-  cancelled: "bg-slate-200 text-slate-500 border-slate-300 line-through",
+  scheduled: "bg-sky text-ink border-ink/15",
+  completed: "bg-mint text-ink border-ink/15",
+  no_show: "bg-rose text-ink border-ink/15",
+  cancelled: "bg-cream-dark text-ink-muted border-line line-through",
 };
 
 const toMin = (hhmmss: string) => Number(hhmmss.slice(0, 2)) * 60 + Number(hhmmss.slice(3, 5));
+
+function getGreeting(): string {
+  const mins = istMinutes(new Date().toISOString());
+  const hour = Math.floor(mins / 60);
+  if (hour < 12) return "Good morning";
+  if (hour < 17) return "Good afternoon";
+  return "Good evening";
+}
 
 export default function TimetablePage() {
   const { me } = useAuth();
@@ -67,48 +75,105 @@ export default function TimetablePage() {
   }, [instructors, lessons, me]);
   const weekday = (new Date(`${day}T12:00:00+05:30`).getUTCDay() + 6) % 7; // 0 = Monday
 
+  const summary = useMemo(() => {
+    const active = lessons.filter((l) => l.status !== "cancelled");
+    const sorted = [...active].sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+    const firstTime = sorted[0] ? istTime(sorted[0].starts_at) : null;
+    const extras = active.filter((l) => l.is_extra).length;
+    const noShows = active.filter((l) => l.status === "no_show").length;
+    return { count: active.length, firstTime, issues: extras + noShows };
+  }, [lessons]);
+
+  const firstName = me?.full_name.split(" ")[0] ?? "there";
+
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <h1 className="mr-4 text-xl font-semibold">Timetable</h1>
-        <button className="rounded border bg-white px-2 py-1 text-sm" onClick={() => setDay(shiftDate(day, -1))}>
-          ←
-        </button>
-        <input
-          type="date"
-          value={day}
-          onChange={(e) => e.target.value && setDay(e.target.value)}
-          className="rounded border border-slate-300 bg-white px-2 py-1 text-sm"
-        />
-        <button className="rounded border bg-white px-2 py-1 text-sm" onClick={() => setDay(shiftDate(day, 1))}>
-          →
-        </button>
-        <button className="rounded border bg-white px-2 py-1 text-sm" onClick={() => setDay(istToday())}>
-          Today
-        </button>
-        <span className="text-sm text-slate-500">{istDate(`${day}T12:00:00+05:30`)} · times in IST</span>
-        <label className="ml-auto flex items-center gap-1.5 text-sm text-slate-600">
-          <input type="checkbox" checked={showCancelled} onChange={(e) => setShowCancelled(e.target.checked)} />
-          Show cancelled
-        </label>
-        <button onClick={load} className="rounded border bg-white px-2 py-1 text-sm">
-          {loading ? "Loading…" : "Refresh"}
-        </button>
+    <div className="space-y-5">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+        <div>
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+            Daily timetable · {istDate(`${day}T12:00:00+05:30`)}
+          </div>
+          <h1 className="mt-1 text-[28px] font-semibold leading-tight tracking-tight text-ink sm:text-[32px]">
+            {getGreeting()}, {firstName}
+          </h1>
+          <p className="mt-1 text-sm text-ink-muted">
+            {loading
+              ? "Loading today’s schedule…"
+              : summary.count === 0
+                ? "No lessons scheduled for this day."
+                : `${summary.count} lesson${summary.count === 1 ? "" : "s"} · First at ${summary.firstTime} IST${
+                    summary.issues > 0 ? ` · ${summary.issues} flagged` : " · No issues"
+                  }`}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center rounded-[12px] bg-card p-1 shadow-soft">
+            <button
+              type="button"
+              aria-label="Previous day"
+              className="rounded-[8px] px-2.5 py-1.5 text-sm font-medium text-ink hover:bg-cream"
+              onClick={() => setDay(shiftDate(day, -1))}
+            >
+              ←
+            </button>
+            <input
+              type="date"
+              aria-label="Select timetable date"
+              value={day}
+              onChange={(e) => e.target.value && setDay(e.target.value)}
+              className="bg-transparent px-2 py-1 text-sm font-medium text-ink focus:outline-none"
+            />
+            <button
+              type="button"
+              aria-label="Next day"
+              className="rounded-[8px] px-2.5 py-1.5 text-sm font-medium text-ink hover:bg-cream"
+              onClick={() => setDay(shiftDate(day, 1))}
+            >
+              →
+            </button>
+          </div>
+          <button
+            type="button"
+            className="rounded-[12px] bg-butter px-3.5 py-2 text-xs font-semibold text-ink shadow-soft transition-colors hover:bg-accent/30"
+            onClick={() => setDay(istToday())}
+          >
+            Today
+          </button>
+          <label className="flex items-center gap-2 rounded-[12px] bg-card px-3 py-2 text-xs font-medium text-ink-muted shadow-soft">
+            <input
+              type="checkbox"
+              checked={showCancelled}
+              onChange={(e) => setShowCancelled(e.target.checked)}
+              className="accent-primary"
+            />
+            Show cancelled
+          </label>
+          <button
+            type="button"
+            onClick={load}
+            className="rounded-[12px] bg-primary px-3.5 py-2 text-xs font-semibold text-white shadow-soft transition-colors hover:bg-primary-hover"
+          >
+            {loading ? "Loading…" : "Refresh"}
+          </button>
+        </div>
       </div>
 
       <ErrorBox error={error} />
       <Legend />
 
-      <div className="flex gap-4">
-        <div className="flex-1 overflow-x-auto rounded-lg border border-slate-200 bg-white">
+      <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
+        <div className="min-w-0 flex-1 overflow-x-auto rounded-[20px] bg-card p-3 shadow-soft sm:p-4">
           <div className="flex min-w-max">
-            <div className="w-14 shrink-0 border-r border-slate-200">
-              <div className="h-12 border-b border-slate-200" />
+            <div className="w-14 shrink-0 border-r border-line">
+              <div className="h-14 border-b border-line" />
               <div className="relative" style={{ height: (CLOSE - OPEN) * PX_PER_MIN }}>
                 {HOURS.map((h) => (
                   <div
                     key={h}
-                    className="absolute right-1 -translate-y-1/2 text-xs text-slate-400"
+                    className={`absolute right-2 -translate-y-1/2 text-[11px] font-medium ${
+                      h === 7 ? "rounded-full bg-butter px-1.5 py-0.5 font-semibold text-ink" : "text-ink-muted"
+                    }`}
                     style={{ top: (h * 60 - OPEN) * PX_PER_MIN }}
                   >
                     {String(h).padStart(2, "0")}:00
@@ -121,27 +186,32 @@ export default function TimetablePage() {
               const s = Math.max(toMin(ins.shift_start), OPEN);
               const e = Math.min(toMin(ins.shift_end), CLOSE);
               return (
-                <div key={ins.id} className="w-44 shrink-0 border-r border-slate-200 last:border-r-0">
-                  <div className="h-12 border-b border-slate-200 px-2 py-1">
-                    <div className="truncate text-sm font-medium">
+                <div key={ins.id} className="w-48 shrink-0 border-r border-line last:border-r-0">
+                  <div className="h-14 border-b border-line px-3 py-2">
+                    <div className="truncate text-sm font-semibold text-ink">
                       {ins.full_name} {ins.gender === "female" && <span title="Woman instructor">♀</span>}
                     </div>
-                    <div className="text-xs text-slate-500">
+                    <div className="mt-0.5 text-[11px] text-ink-muted">
                       {off ? "Weekly off" : `${ins.shift_start.slice(0, 5)}–${ins.shift_end.slice(0, 5)}`} ·{" "}
                       {ins.teaches.map((t) => (t === "car" ? "Car" : "2W")).join("/")}
                     </div>
                   </div>
-                  <div className="relative bg-slate-100" style={{ height: (CLOSE - OPEN) * PX_PER_MIN }}>
+                  <div className="relative bg-cream/70" style={{ height: (CLOSE - OPEN) * PX_PER_MIN }}>
                     {!off && (
                       <div
-                        className="absolute inset-x-0 bg-white"
+                        className="absolute inset-x-0 bg-card"
                         style={{ top: (s - OPEN) * PX_PER_MIN, height: (e - s) * PX_PER_MIN }}
                       />
                     )}
+                    {/* Subtle highlight for 07:00 rush hour */}
+                    <div
+                      className="pointer-events-none absolute inset-x-0 bg-butter/25"
+                      style={{ top: (7 * 60 - OPEN) * PX_PER_MIN, height: 60 * PX_PER_MIN }}
+                    />
                     {HOURS.map((h) => (
                       <div
                         key={h}
-                        className="absolute inset-x-0 border-t border-slate-100"
+                        className="absolute inset-x-0 border-t border-line/60"
                         style={{ top: (h * 60 - OPEN) * PX_PER_MIN }}
                       />
                     ))}
@@ -156,12 +226,15 @@ export default function TimetablePage() {
             })}
           </div>
         </div>
-        <aside className="w-80 shrink-0">
+        <aside className="w-full shrink-0 lg:w-80">
           {selected ? (
             <LessonPanel lesson={selected} onChanged={load} onClose={() => setSelected(null)} />
           ) : (
-            <div className="rounded-lg border border-dashed border-slate-300 p-4 text-sm text-slate-500">
-              {visible.length} lesson{visible.length === 1 ? "" : "s"} on this day. Select one for details.
+            <div className="rounded-[20px] border border-dashed border-line bg-card/60 p-5 text-sm text-ink-muted">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Lesson details</div>
+              <p className="mt-1.5">
+                {visible.length} lesson{visible.length === 1 ? "" : "s"} shown. Select any block on the grid to inspect or update.
+              </p>
             </div>
           )}
         </aside>
@@ -171,19 +244,23 @@ export default function TimetablePage() {
 }
 
 function Legend() {
+  const items: { label: string; cls: string }[] = [
+    { label: "Scheduled", cls: "bg-sky border-ink/15" },
+    { label: "Completed", cls: "bg-mint border-ink/15" },
+    { label: "Extra", cls: "bg-peach border-ink/15" },
+    { label: "No-show", cls: "bg-rose border-ink/15" },
+    { label: "Cancelled", cls: "bg-cream-dark border-line" },
+    { label: "Pickup travel buffer", cls: "buffer-stripes border-line" },
+    { label: "Off shift", cls: "bg-cream/70 border-line" },
+  ];
   return (
-    <div className="flex flex-wrap gap-4 text-xs text-slate-600">
-      {(["scheduled", "completed", "no_show", "cancelled"] as const).map((s) => (
-        <span key={s} className="flex items-center gap-1">
-          <span className={`inline-block h-3 w-3 rounded border ${STATUS_STYLE[s]}`} /> {s.replace("_", "-")}
+    <div className="flex flex-wrap gap-2 text-xs text-ink-muted">
+      {items.map((item) => (
+        <span key={item.label} className="inline-flex items-center gap-1.5 rounded-full bg-card px-2.5 py-1 shadow-soft">
+          <span className={`inline-block h-3 w-3 rounded-full border ${item.cls}`} />
+          <span>{item.label}</span>
         </span>
       ))}
-      <span className="flex items-center gap-1">
-        <span className="buffer-stripes inline-block h-3 w-3 rounded border border-slate-300" /> pickup travel buffer
-      </span>
-      <span className="flex items-center gap-1">
-        <span className="inline-block h-3 w-3 rounded border border-slate-300 bg-slate-100" /> off shift
-      </span>
     </div>
   );
 }
@@ -193,28 +270,37 @@ function LessonBlock({ lesson, active, onClick }: { lesson: Lesson; active: bool
   const be = istMinutes(lesson.block_end);
   const s = istMinutes(lesson.starts_at);
   const e = istMinutes(lesson.ends_at);
+  const blockStyle =
+    lesson.status === "scheduled" && lesson.is_extra ? "bg-peach text-ink border-ink/15" : STATUS_STYLE[lesson.status];
   return (
     <>
       {lesson.status !== "cancelled" && bs < s && (
-        <div className="buffer-stripes absolute inset-x-1 rounded-t" style={{ top: (bs - OPEN) * PX_PER_MIN, height: (s - bs) * PX_PER_MIN }} />
+        <div
+          className="buffer-stripes absolute inset-x-1.5 rounded-t-[10px]"
+          style={{ top: (bs - OPEN) * PX_PER_MIN, height: (s - bs) * PX_PER_MIN }}
+        />
       )}
       {lesson.status !== "cancelled" && be > e && (
-        <div className="buffer-stripes absolute inset-x-1 rounded-b" style={{ top: (e - OPEN) * PX_PER_MIN, height: (be - e) * PX_PER_MIN }} />
+        <div
+          className="buffer-stripes absolute inset-x-1.5 rounded-b-[10px]"
+          style={{ top: (e - OPEN) * PX_PER_MIN, height: (be - e) * PX_PER_MIN }}
+        />
       )}
       <button
+        type="button"
         onClick={onClick}
-        className={`absolute inset-x-1 overflow-hidden rounded border px-1.5 py-0.5 text-left text-xs shadow-sm ${STATUS_STYLE[lesson.status]} ${
-          active ? "ring-2 ring-amber-400" : ""
+        className={`absolute inset-x-1.5 overflow-hidden rounded-[12px] border px-2 py-1 text-left text-xs shadow-sm transition-shadow ${blockStyle} ${
+          active ? "ring-2 ring-accent ring-offset-1" : "hover:shadow-md"
         }`}
-        style={{ top: (s - OPEN) * PX_PER_MIN, height: Math.max((e - s) * PX_PER_MIN, 18) }}
+        style={{ top: (s - OPEN) * PX_PER_MIN, height: Math.max((e - s) * PX_PER_MIN, 22) }}
       >
         <div className="truncate font-semibold">
           {istTime(lesson.starts_at)} {lesson.learner.name}
         </div>
-        <div className="truncate opacity-90">
+        <div className="truncate text-[11px] text-ink-muted">
           {lesson.vehicle.registration_number}
           {lesson.pickup && " · pickup"}
-          {lesson.is_extra && " · EXTRA"}
+          {lesson.is_extra && " · extra"}
         </div>
       </button>
     </>
@@ -244,70 +330,86 @@ function LessonPanel({ lesson, onChanged, onClose }: { lesson: Lesson; onChanged
   }
 
   return (
-    <div className="space-y-3 rounded-lg border border-slate-200 bg-white p-4 text-sm">
-      <div className="flex items-start justify-between">
+    <div className="space-y-4 rounded-[20px] bg-card p-5 text-sm shadow-soft">
+      <div className="flex items-start justify-between gap-2">
         <div>
-          <div className="text-base font-semibold">{lesson.learner.name}</div>
-          <div className="text-slate-500">{lesson.course.name}</div>
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Lesson</div>
+          <div className="mt-0.5 text-lg font-semibold text-ink">{lesson.learner.name}</div>
+          <div className="text-xs text-ink-muted">{lesson.course.name}</div>
         </div>
-        <button onClick={onClose} className="text-slate-400 hover:text-slate-600" aria-label="Close">
+        <button
+          type="button"
+          onClick={onClose}
+          className="rounded-full p-1.5 text-ink-muted hover:bg-cream hover:text-ink"
+          aria-label="Close lesson details"
+        >
           ✕
         </button>
       </div>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
-        <dt className="text-slate-500">When</dt>
-        <dd>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-xs">
+        <dt className="font-medium text-ink-muted">When</dt>
+        <dd className="font-medium text-ink">
           {istDate(lesson.starts_at)}, {istTime(lesson.starts_at)}–{istTime(lesson.ends_at)}
         </dd>
-        <dt className="text-slate-500">Instructor</dt>
-        <dd>{lesson.instructor.name}</dd>
-        <dt className="text-slate-500">Vehicle</dt>
-        <dd>{lesson.vehicle.registration_number}</dd>
+        <dt className="font-medium text-ink-muted">Instructor</dt>
+        <dd className="text-ink">{lesson.instructor.name}</dd>
+        <dt className="font-medium text-ink-muted">Vehicle</dt>
+        <dd className="text-ink">{lesson.vehicle.registration_number}</dd>
         {lesson.pickup && (
           <>
-            <dt className="text-slate-500">Pickup</dt>
-            <dd>
+            <dt className="font-medium text-ink-muted">Pickup</dt>
+            <dd className="text-ink">
               {lesson.pickup_address}
-              <div className="text-xs text-slate-500">
+              <div className="mt-0.5 text-[11px] text-ink-muted">
                 Blocked {istTime(lesson.block_start)}–{istTime(lesson.block_end)} incl. travel
               </div>
             </dd>
           </>
         )}
-        <dt className="text-slate-500">Status</dt>
-        <dd className="font-medium">{lesson.status.replace("_", "-")}</dd>
-        <dt className="text-slate-500">Price</dt>
-        <dd>{lesson.price_display}</dd>
+        <dt className="font-medium text-ink-muted">Status</dt>
+        <dd>
+          <span className={`inline-block rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${STATUS_STYLE[lesson.status]}`}>
+            {lesson.status.replace("_", "-")}
+          </span>
+        </dd>
+        <dt className="font-medium text-ink-muted">Price</dt>
+        <dd className="font-semibold text-ink">{lesson.price_display}</dd>
       </dl>
       {lesson.flags.length > 0 && (
-        <div className="flex flex-wrap gap-1">
+        <div className="flex flex-wrap gap-1.5">
           {lesson.flags.map((f) => (
-            <span key={f} className="rounded bg-amber-100 px-1.5 py-0.5 text-xs font-semibold text-amber-800">
+            <span key={f} className="rounded-full bg-butter px-2.5 py-0.5 text-[11px] font-semibold text-ink">
               {f}
             </span>
           ))}
         </div>
       )}
       {lesson.status === "cancelled" && (
-        <p className="text-slate-600">{lesson.refunded ? "Cancelled in time — not consumed." : "Late cancellation — consumed."}</p>
+        <p className="rounded-[12px] bg-cream p-3 text-xs text-ink-muted">
+          {lesson.refunded ? "Cancelled in time — not consumed." : "Late cancellation — consumed."}
+        </p>
       )}
       {cd && (
-        <div className="rounded-md bg-slate-50 p-2 text-xs">
+        <div className="space-y-1 rounded-[12px] bg-cream p-3 text-xs text-ink">
           <div>
             Starts in <b>{humanDuration(cd.seconds_until_start)}</b> (server time)
           </div>
-          <div>
+          <div className="text-ink-muted">
             Free cancellation until {istDate(cd.free_cancellation_until)} {istTime(cd.free_cancellation_until)} IST
           </div>
           <div>
             Cancelling now:{" "}
-            <b className={cd.cancellation_outcome_now === "refund" ? "text-emerald-700" : "text-rose-700"}>
+            <span
+              className={`inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                cd.cancellation_outcome_now === "refund" ? "bg-mint text-ink" : "bg-rose text-ink"
+              }`}
+            >
               {cd.cancellation_outcome_now === "refund"
                 ? "not consumed"
                 : cd.cancellation_outcome_now === "consumed"
                   ? "counts as taken"
                   : "not possible"}
-            </b>
+            </span>
           </div>
         </div>
       )}
@@ -315,16 +417,31 @@ function LessonPanel({ lesson, onChanged, onClose }: { lesson: Lesson; onChanged
       {lesson.status === "scheduled" && (
         <div className="flex flex-wrap gap-2">
           {canCancel && cd?.cancellation_outcome_now !== "not_cancellable" && (
-            <button disabled={busy} onClick={() => act("cancel")} className="rounded-md border border-rose-300 px-3 py-1.5 text-rose-700 hover:bg-rose-50">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => act("cancel")}
+              className="rounded-[12px] bg-rose px-3.5 py-2 text-xs font-semibold text-ink transition-opacity hover:opacity-90 disabled:opacity-50"
+            >
               Cancel lesson
             </button>
           )}
           {canClose && (cd?.seconds_until_start ?? 1) <= 0 && (
             <>
-              <button disabled={busy} onClick={() => act("complete")} className="rounded-md bg-emerald-600 px-3 py-1.5 text-white hover:bg-emerald-700">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => act("complete")}
+                className="rounded-[12px] bg-primary px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-primary-hover disabled:opacity-50"
+              >
                 Mark completed
               </button>
-              <button disabled={busy} onClick={() => act("no-show")} className="rounded-md border border-slate-300 px-3 py-1.5 hover:bg-slate-50">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => act("no-show")}
+                className="rounded-[12px] border border-line bg-cream px-3.5 py-2 text-xs font-semibold text-ink hover:bg-cream-dark disabled:opacity-50"
+              >
                 No-show
               </button>
             </>
