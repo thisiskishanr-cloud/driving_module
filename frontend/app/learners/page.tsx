@@ -131,14 +131,16 @@ export default function LearnersPage() {
                       </div>
                     ))
                   )}
-                  <div className="pt-1">
-                    <Link
-                      href={`/progress?learner=${l.id}`}
-                      className="inline-flex items-center rounded-[10px] border border-line bg-cream/60 px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-cream-dark"
-                    >
-                      {me?.role === "instructor" ? "Add / view progress report" : "View progress report"}
-                    </Link>
-                  </div>
+                  {me?.role !== "owner" && (
+                    <div className="pt-1">
+                      <Link
+                        href={`/progress?learner=${l.id}`}
+                        className="inline-flex items-center rounded-[10px] border border-line bg-cream/60 px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-cream-dark"
+                      >
+                        {me?.role === "instructor" ? "Add / view progress report" : "View progress report"}
+                      </Link>
+                    </div>
+                  )}
                 </div>
               </article>
             );

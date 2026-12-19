@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { ErrorBox } from "@/components/ErrorBox";
 import { ApiError, api } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { istDate, istTime, istToday } from "@/lib/time";
 import {
   LESSON_TYPE_LABEL,
@@ -21,6 +22,19 @@ const TIMES = Array.from({ length: (20 - 6) * 4 }, (_, i) => {
 });
 
 export default function BookPage() {
+  const { me } = useAuth();
+  if (!me) return null;
+  if (me.role === "owner") {
+    return (
+      <div className="rounded-[20px] bg-card p-6 text-sm text-ink-muted shadow-soft">
+        Lesson booking is handled by the office and learners.
+      </div>
+    );
+  }
+  return <BookContent />;
+}
+
+function BookContent() {
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [instructors, setInstructors] = useState<Instructor[]>([]);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);

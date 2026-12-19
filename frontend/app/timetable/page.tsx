@@ -240,7 +240,8 @@ export default function TimetablePage() {
             <div className="rounded-[20px] border border-dashed border-line bg-card/60 p-5 text-sm text-ink-muted">
               <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Lesson details</div>
               <p className="mt-1.5">
-                {visible.length} lesson{visible.length === 1 ? "" : "s"} shown. Select any block on the grid to inspect or update.
+                {visible.length} lesson{visible.length === 1 ? "" : "s"} shown. Select any block on the grid to{" "}
+                {me?.role === "owner" ? "inspect." : "inspect or update."}
               </p>
             </div>
           )}
@@ -425,8 +426,8 @@ function LessonPanel({ lesson, onChanged, onClose }: { lesson: Lesson; onChanged
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const role = me?.role;
-  const canCancel = role === "owner" || role === "office" || role === "learner";
-  const canClose = role === "owner" || role === "office" || role === "instructor";
+  const canCancel = role === "office" || role === "learner";
+  const canClose = role === "office" || role === "instructor";
   const cd = lesson.countdown;
 
   async function act(path: string, body: object = {}) {

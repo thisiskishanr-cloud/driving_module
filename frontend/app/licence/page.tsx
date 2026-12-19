@@ -50,10 +50,12 @@ export default function LicencePage() {
   const { me } = useAuth();
   if (!me) return null;
   if (me.role === "learner") return <MyLicence />;
-  if (me.role === "instructor") {
+  if (me.role === "instructor" || me.role === "owner") {
     return (
       <div className="rounded-[20px] bg-card p-6 text-sm text-ink-muted shadow-soft">
-        The licence pipeline is run by the office.
+        {me.role === "owner"
+          ? "Individual licence tracking is not shown in the Owner view."
+          : "The licence pipeline is run by the office."}
       </div>
     );
   }

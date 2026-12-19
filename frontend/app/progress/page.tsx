@@ -36,6 +36,13 @@ export default function ProgressPage() {
 function ProgressRouter() {
   const { me } = useAuth();
   if (!me) return null;
+  if (me.role === "owner") {
+    return (
+      <div className="rounded-[20px] bg-card p-6 text-sm text-ink-muted shadow-soft">
+        Individual learner progress is not shown in the Owner view.
+      </div>
+    );
+  }
   if (me.role === "instructor") return <InstructorRatings />;
   if (me.role === "learner") return <LearnerProgress />;
   return <StaffProgress />;

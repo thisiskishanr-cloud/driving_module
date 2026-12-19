@@ -17,6 +17,19 @@ function fmtInr(paise: number): string {
 
 export default function MoneyPage() {
   const { me } = useAuth();
+  if (!me) return null;
+  if (me.role === "owner") {
+    return (
+      <div className="rounded-[20px] bg-card p-6 text-sm text-ink-muted shadow-soft">
+        Money management is not shown in the Owner view. Use the Dashboard for financial overview.
+      </div>
+    );
+  }
+  return <MoneyContent />;
+}
+
+function MoneyContent() {
+  const { me } = useAuth();
   const [bills, setBills] = useState<EnrollmentBill[]>([]);
   const [selectedId, setSelectedId] = useState<string>("");
   const [loading, setLoading] = useState(true);

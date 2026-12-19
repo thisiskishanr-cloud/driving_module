@@ -8,13 +8,13 @@ import type { Role } from "@/lib/types";
 
 const NAV = [
   { href: "/timetable", label: "Timetable", show: () => true },
-  { href: "/book", label: "Book lesson", show: (role: string) => role !== "instructor" },
+  { href: "/book", label: "Book lesson", show: (role: string) => role !== "instructor" && role !== "owner" },
   { href: "/learners", label: "Learners", show: (role: string) => role !== "learner" },
   { href: "/enquiries", label: "Enquiries", show: (role: string) => role === "owner" || role === "office" },
-  { href: "/licence", label: "Licence", show: (role: string) => role !== "instructor" },
-  { href: "/progress", label: "Progress", show: () => true },
+  { href: "/licence", label: "Licence", show: (role: string) => role !== "instructor" && role !== "owner" },
+  { href: "/progress", label: "Progress", show: (role: string) => role !== "owner" },
   { href: "/fleet", label: "Fleet", show: (role: string) => role !== "learner" },
-  { href: "/money", label: "Money", show: (role: string) => role !== "instructor" },
+  { href: "/money", label: "Money", show: (role: string) => role !== "instructor" && role !== "owner" },
   { href: "/dashboard", label: "Dashboard", show: (role: string) => role === "owner" },
 ];
 
