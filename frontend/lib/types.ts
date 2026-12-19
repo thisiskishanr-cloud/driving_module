@@ -354,7 +354,56 @@ export interface RateableLesson {
   lesson_type: LessonType;
   vehicle_type: string;
   starts_at: string;
+  starts_at_local: string;
   rated: boolean;
+}
+
+export const REPORT_SKILLS = [
+  { key: "steering_control", label: "Steering control" },
+  { key: "starting_and_stopping", label: "Starting and stopping" },
+  { key: "gear_and_clutch_control", label: "Gear and clutch control" },
+  { key: "road_positioning", label: "Road positioning" },
+  { key: "turning_and_junctions", label: "Turning and junctions" },
+  { key: "reversing", label: "Reversing" },
+  { key: "parking", label: "Parking" },
+  { key: "hill_starts", label: "Hill starts" },
+  { key: "mirror_usage", label: "Mirror usage" },
+  { key: "traffic_awareness", label: "Traffic awareness" },
+  { key: "road_safety", label: "Road safety" },
+] as const;
+
+export type ReportSkillKey = (typeof REPORT_SKILLS)[number]["key"];
+export type ReportSkillLevel = "needs_improvement" | "average" | "good" | "excellent";
+
+export const REPORT_SKILL_LEVELS: { value: ReportSkillLevel; label: string }[] = [
+  { value: "needs_improvement", label: "Needs Improvement" },
+  { value: "average", label: "Average" },
+  { value: "good", label: "Good" },
+  { value: "excellent", label: "Excellent" },
+];
+
+export interface LearnerReport {
+  id: string;
+  learner_id: string;
+  learner_name: string;
+  instructor_id: string;
+  instructor_name: string;
+  lesson_id: string | null;
+  lesson_date: string | null;
+  lesson_type: string | null;
+  skill_assessments: Partial<Record<ReportSkillKey, ReportSkillLevel>>;
+  strengths: string | null;
+  improvement_areas: string | null;
+  observed_difficulties: string | null;
+  additional_practice_skills: string | null;
+  next_lesson_recommendations: string | null;
+  overall_rating: number | null;
+  learning_progress: string | null;
+  instructor_remarks: string | null;
+  report_status: "draft" | "submitted";
+  submitted_at: string | null;
+  created_at: string;
+  updated_at: string;
 }
 
 // ---------- 2C Money & Dashboard ----------

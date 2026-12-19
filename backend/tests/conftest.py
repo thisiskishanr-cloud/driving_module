@@ -55,7 +55,7 @@ def _migrated_db():
 DATA_TABLES = ["processed_events", "outbox_events",
                "instructor_pay_configs", "test_release_overrides", "ledger_entries", "govt_fee_charges",
                "licence_expiry_alerts", "licence_suggestions", "licence_test_attempts", "licence_cases",
-               "skill_ratings", "practice_attempts", "practice_questions",
+               "learner_reports", "skill_ratings", "practice_attempts", "practice_questions",
                "learner_documents", "enquiries", "lessons", "enrollments",
                "courses", "vehicles", "instructors", "learner_notifications", "learners", "users", "branches"]
 

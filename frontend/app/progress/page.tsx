@@ -8,14 +8,19 @@ import { useAuth } from "@/lib/auth";
 import { istDate, istTime } from "@/lib/time";
 import {
   LESSON_TYPE_LABEL,
+  REPORT_SKILL_LEVELS,
+  REPORT_SKILLS,
   SKILL_LABEL,
   SKILLS,
   type Learner,
+  type LearnerReport,
   type Page,
   type PracticeAttempt,
   type ProgressSummary,
   type RateableLesson,
   type Readiness,
+  type ReportSkillKey,
+  type ReportSkillLevel,
   type Skill,
   type SkillRating,
 } from "@/lib/types";
@@ -430,6 +435,7 @@ function PracticeTest({ onFinished }: { onFinished: () => void }) {
 // Instructor: individual learner progress reports & rate own completed lessons
 // =========================================================================================
 function InstructorRatings() {
+  const { me } = useAuth();
   const params = useSearchParams();
   const [learners, setLearners] = useState<Learner[]>([]);
   const [learnerId, setLearnerId] = useState(params.get("learner") ?? "");
@@ -440,6 +446,26 @@ function InstructorRatings() {
   const [comment, setComment] = useState("");
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
+
+  // Learner Reports state
+  const [reports, setReports] = useState<LearnerReport[]>([]);
+  const [viewingReport, setViewingReport] = useState<LearnerReport | null>(null);
+  const [editingReportId, setEditingReportId] = useState<string | null>(null);
+  const [showReportForm, setShowReportForm] = useState(false);
+  const [reportLessonId, setReportLessonId] = useState("");
+  const [reportLessonDate, setReportLessonDate] = useState("");
+  const [reportLessonType, setReportLessonType] = useState("on_road");
+  const [reportSkills, setReportSkills] = useState<Partial<Record<ReportSkillKey, ReportSkillLevel>>>({});
+  const [strengths, setStrengths] = useState("");
+  const [improvementAreas, setImprovementAreas] = useState("");
+  const [observedDifficulties, setObservedDifficulties] = useState("");
+  const [additionalPracticeSkills, setAdditionalPracticeSkills] = useState("");
+  const [nextLessonRecommendations, setNextLessonRecommendations] = useState("");
+  const [overallRating, setOverallRating] = useState<number | null>(null);
+  const [learningProgress, setLearningProgress] = useState("On track");
+  const [instructorRemarks, setInstructorRemarks] = useState("");
+  const [reportSuccess, setReportSuccess] = useState<string | null>(null);
+  const [reportBusy, setReportBusy] = useState(false);
 
   const loadBase = useCallback(async () => {
     try {
@@ -458,11 +484,16 @@ function InstructorRatings() {
   const loadLearnerReports = useCallback(async (lid: string) => {
     if (!lid) {
       setLearnerRatings([]);
+      setReports([]);
       return;
     }
     try {
-      const rows = await api<SkillRating[]>("/progress/ratings", { query: { learner_id: lid } });
+      const [rows, repRows] = await Promise.all([
+        api<SkillRating[]>("/progress/ratings", { query: { learner_id: lid } }),
+        api<LearnerReport[]>(`/progress/learners/${lid}/reports`),
+      ]);
       setLearnerRatings(rows);
+      setReports(repRows);
     } catch (e) {
       setError(e);
     }
@@ -501,6 +532,108 @@ function InstructorRatings() {
   const learnerLessons = lessons.filter((l) => l.learner_id === learnerId);
   const pendingForLearner = learnerLessons.filter((l) => !l.rated);
   const skills = selected ? SKILLS.filter((k) => !(selected.vehicle_type === "two_wheeler" && k === "clutch")) : [];
+
+  function resetReportForm() {
+    setEditingReportId(null);
+    setReportLessonId("");
+    setReportLessonDate("");
+    setReportLessonType("on_road");
+    setReportSkills({});
+    setStrengths("");
+    setImprovementAreas("");
+    setObservedDifficulties("");
+    setAdditionalPracticeSkills("");
+    setNextLessonRecommendations("");
+    setOverallRating(null);
+    setLearningProgress("On track");
+    setInstructorRemarks("");
+  }
+
+  function openNewReport() {
+    resetReportForm();
+    const latest = learnerLessons[0];
+    if (latest) {
+      setReportLessonId(latest.lesson_id);
+      setReportLessonDate(latest.starts_at_local.slice(0, 10));
+      setReportLessonType(latest.lesson_type);
+    }
+    setViewingReport(null);
+    setShowReportForm(true);
+    setReportSuccess(null);
+  }
+
+  function openEditDraft(r: LearnerReport) {
+    setEditingReportId(r.id);
+    setReportLessonId(r.lesson_id ?? "");
+    setReportLessonDate(r.lesson_date ?? "");
+    setReportLessonType(r.lesson_type ?? "on_road");
+    setReportSkills(r.skill_assessments ?? {});
+    setStrengths(r.strengths ?? "");
+    setImprovementAreas(r.improvement_areas ?? "");
+    setObservedDifficulties(r.observed_difficulties ?? "");
+    setAdditionalPracticeSkills(r.additional_practice_skills ?? "");
+    setNextLessonRecommendations(r.next_lesson_recommendations ?? "");
+    setOverallRating(r.overall_rating);
+    setLearningProgress(r.learning_progress ?? "On track");
+    setInstructorRemarks(r.instructor_remarks ?? "");
+    setViewingReport(null);
+    setShowReportForm(true);
+    setReportSuccess(null);
+  }
+
+  function onSelectReportLesson(lid: string) {
+    setReportLessonId(lid);
+    const match = learnerLessons.find((l) => l.lesson_id === lid);
+    if (match) {
+      setReportLessonDate(match.starts_at_local.slice(0, 10));
+      setReportLessonType(match.lesson_type);
+    }
+  }
+
+  async function saveReport(targetStatus: "draft" | "submitted") {
+    if (!learnerId) return;
+    setReportBusy(true);
+    setError(null);
+    setReportSuccess(null);
+    try {
+      const payload = {
+        lesson_id: reportLessonId || null,
+        lesson_date: reportLessonDate || null,
+        lesson_type: reportLessonType || null,
+        skill_assessments: reportSkills,
+        strengths: strengths || null,
+        improvement_areas: improvementAreas || null,
+        observed_difficulties: observedDifficulties || null,
+        additional_practice_skills: additionalPracticeSkills || null,
+        next_lesson_recommendations: nextLessonRecommendations || null,
+        overall_rating: overallRating,
+        learning_progress: learningProgress || null,
+        instructor_remarks: instructorRemarks || null,
+      };
+      if (editingReportId) {
+        await api<LearnerReport>(`/progress/reports/${editingReportId}`, {
+          method: "PATCH",
+          body: payload,
+        });
+        if (targetStatus === "submitted") {
+          await api<LearnerReport>(`/progress/reports/${editingReportId}/submit`, { method: "POST" });
+        }
+      } else {
+        await api<LearnerReport>("/progress/reports", {
+          method: "POST",
+          body: { learner_id: learnerId, ...payload, report_status: targetStatus },
+        });
+      }
+      setShowReportForm(false);
+      resetReportForm();
+      setReportSuccess(targetStatus === "submitted" ? "Learner report submitted." : "Draft report saved.");
+      await loadLearnerReports(learnerId);
+    } catch (e) {
+      setError(e);
+    } finally {
+      setReportBusy(false);
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -715,6 +848,381 @@ function InstructorRatings() {
           </div>
         )}
       </div>
+
+      {/* =================================================================================
+          Learner Reports section
+         ================================================================================= */}
+      <section className="space-y-4 rounded-[20px] bg-card p-5 shadow-soft">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+              Learner Reports
+            </div>
+            <h2 className="mt-0.5 text-lg font-semibold text-ink">
+              {selectedLearner ? `Learner Reports — ${selectedLearner.full_name}` : "Learner Reports"}
+            </h2>
+            <p className="text-xs text-ink-muted">
+              Create, save drafts, and submit detailed driving progress reports for your learners.
+            </p>
+          </div>
+          {learnerId && (
+            <button
+              type="button"
+              onClick={openNewReport}
+              className="rounded-[12px] bg-primary px-4 py-2 text-xs font-semibold text-white hover:bg-primary-hover"
+            >
+              + New Learner Report
+            </button>
+          )}
+        </div>
+
+        {reportSuccess && (
+          <div className="rounded-[12px] border border-emerald-200 bg-mint/60 px-3.5 py-2 text-xs font-medium text-ink">
+            {reportSuccess}
+          </div>
+        )}
+
+        {showReportForm && (
+          <div className="space-y-5 rounded-[16px] border border-line bg-cream/40 p-4 sm:p-5">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-ink">
+                {editingReportId ? "Edit Draft Report" : "Create Learner Report"}
+              </h3>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowReportForm(false);
+                  resetReportForm();
+                }}
+                className="text-xs text-ink-muted hover:text-ink"
+              >
+                Cancel
+              </button>
+            </div>
+
+            {/* Learner Information */}
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div>
+                <label className="block text-xs font-medium text-ink-muted">Learner</label>
+                <input
+                  readOnly
+                  value={selectedLearner?.full_name ?? ""}
+                  className="mt-1 w-full rounded-[10px] border border-line bg-cream px-3 py-1.5 text-sm text-ink"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-ink-muted">Instructor</label>
+                <input
+                  readOnly
+                  value={me?.full_name ?? ""}
+                  className="mt-1 w-full rounded-[10px] border border-line bg-cream px-3 py-1.5 text-sm text-ink"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-ink-muted">Completed lesson (optional)</label>
+                <select
+                  value={reportLessonId}
+                  onChange={(e) => onSelectReportLesson(e.target.value)}
+                  className="mt-1 w-full rounded-[10px] border border-line bg-card px-3 py-1.5 text-sm text-ink"
+                >
+                  <option value="">— No linked lesson —</option>
+                  {learnerLessons.map((l) => (
+                    <option key={l.lesson_id} value={l.lesson_id}>
+                      {istDate(l.starts_at)} {istTime(l.starts_at)} · {LESSON_TYPE_LABEL[l.lesson_type]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-xs font-medium text-ink-muted">Lesson date</label>
+                  <input
+                    type="date"
+                    value={reportLessonDate}
+                    onChange={(e) => setReportLessonDate(e.target.value)}
+                    className="mt-1 w-full rounded-[10px] border border-line bg-card px-2.5 py-1.5 text-sm text-ink"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-ink-muted">Lesson type</label>
+                  <select
+                    value={reportLessonType}
+                    onChange={(e) => setReportLessonType(e.target.value)}
+                    className="mt-1 w-full rounded-[10px] border border-line bg-card px-2 py-1.5 text-sm text-ink"
+                  >
+                    <option value="on_road">On-road</option>
+                    <option value="simulator">Simulator</option>
+                    <option value="theory">Theory</option>
+                    <option value="driving_test">RTO test</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            {/* Driving Skills Assessment */}
+            <div className="space-y-2">
+              <div className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
+                Driving Skills Assessment
+              </div>
+              <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                {REPORT_SKILLS.map((sk) => (
+                  <div key={sk.key} className="rounded-[12px] border border-line bg-card p-2.5 space-y-1.5">
+                    <div className="text-xs font-semibold text-ink">{sk.label}</div>
+                    <div className="grid grid-cols-2 gap-1">
+                      {REPORT_SKILL_LEVELS.map((lvl) => {
+                        const active = reportSkills[sk.key] === lvl.value;
+                        return (
+                          <button
+                            key={lvl.value}
+                            type="button"
+                            onClick={() =>
+                              setReportSkills((prev) => ({
+                                ...prev,
+                                [sk.key]: prev[sk.key] === lvl.value ? undefined : lvl.value,
+                              }))
+                            }
+                            className={`rounded-[8px] px-2 py-1 text-[11px] font-medium transition-colors ${
+                              active ? "bg-primary text-white" : "bg-cream text-ink hover:bg-cream-dark"
+                            }`}
+                          >
+                            {lvl.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Instructor Feedback */}
+            <div className="space-y-2">
+              <div className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
+                Instructor Feedback
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <textarea
+                  rows={2}
+                  placeholder="What the learner performed well"
+                  value={strengths}
+                  onChange={(e) => setStrengths(e.target.value)}
+                  className="w-full rounded-[10px] border border-line bg-card px-3 py-2 text-sm text-ink"
+                />
+                <textarea
+                  rows={2}
+                  placeholder="Areas that need improvement"
+                  value={improvementAreas}
+                  onChange={(e) => setImprovementAreas(e.target.value)}
+                  className="w-full rounded-[10px] border border-line bg-card px-3 py-2 text-sm text-ink"
+                />
+                <textarea
+                  rows={2}
+                  placeholder="Mistakes or difficulties observed"
+                  value={observedDifficulties}
+                  onChange={(e) => setObservedDifficulties(e.target.value)}
+                  className="w-full rounded-[10px] border border-line bg-card px-3 py-2 text-sm text-ink"
+                />
+                <textarea
+                  rows={2}
+                  placeholder="Skills that need additional practice"
+                  value={additionalPracticeSkills}
+                  onChange={(e) => setAdditionalPracticeSkills(e.target.value)}
+                  className="w-full rounded-[10px] border border-line bg-card px-3 py-2 text-sm text-ink"
+                />
+                <textarea
+                  rows={2}
+                  placeholder="Recommendations for the next lesson"
+                  value={nextLessonRecommendations}
+                  onChange={(e) => setNextLessonRecommendations(e.target.value)}
+                  className="sm:col-span-2 w-full rounded-[10px] border border-line bg-card px-3 py-2 text-sm text-ink"
+                />
+              </div>
+            </div>
+
+            {/* Overall Assessment */}
+            <div className="space-y-2">
+              <div className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
+                Overall Assessment
+              </div>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div>
+                  <label className="block text-xs font-medium text-ink-muted">Overall rating (1–5)</label>
+                  <div className="mt-1 flex gap-1.5">
+                    {[1, 2, 3, 4, 5].map((n) => (
+                      <button
+                        key={n}
+                        type="button"
+                        onClick={() => setOverallRating(overallRating === n ? null : n)}
+                        className={`h-9 w-9 rounded-[10px] text-xs font-semibold transition-colors ${
+                          overallRating === n ? "bg-primary text-white" : "bg-card border border-line text-ink hover:bg-cream-dark"
+                        }`}
+                      >
+                        {n}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-ink-muted">Current learning progress</label>
+                  <select
+                    value={learningProgress}
+                    onChange={(e) => setLearningProgress(e.target.value)}
+                    className="mt-1 w-full rounded-[10px] border border-line bg-card px-3 py-2 text-sm text-ink"
+                  >
+                    <option value="Needs foundation work">Needs foundation work</option>
+                    <option value="Developing steadily">Developing steadily</option>
+                    <option value="On track">On track</option>
+                    <option value="Test ready">Test ready</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-ink-muted">Final remarks</label>
+                  <input
+                    placeholder="Final remarks for the learner"
+                    value={instructorRemarks}
+                    onChange={(e) => setInstructorRemarks(e.target.value)}
+                    className="mt-1 w-full rounded-[10px] border border-line bg-card px-3 py-2 text-sm text-ink"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={reportBusy}
+                onClick={() => saveReport("draft")}
+                className="rounded-[12px] border border-line bg-card px-4 py-2 text-xs font-semibold text-ink hover:bg-cream-dark disabled:opacity-50"
+              >
+                Save Draft
+              </button>
+              <button
+                type="button"
+                disabled={reportBusy}
+                onClick={() => saveReport("submitted")}
+                className="rounded-[12px] bg-primary px-4 py-2 text-xs font-semibold text-white hover:bg-primary-hover disabled:opacity-50"
+              >
+                {reportBusy ? "Saving…" : "Submit Report"}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Saved & Submitted Reports List */}
+        {reports.length === 0 ? (
+          <div className="rounded-[14px] border border-dashed border-line p-5 text-center text-xs text-ink-muted">
+            No learner reports created for this learner yet.
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {reports.map((r) => (
+              <div key={r.id} className="rounded-[14px] border border-line bg-cream/30 p-4 text-sm space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-semibold text-ink">
+                      {r.lesson_date ? r.lesson_date : istDate(r.created_at)}
+                    </span>
+                    {r.lesson_type && (
+                      <span className="rounded-full bg-cream px-2.5 py-0.5 text-[11px] font-medium text-ink-muted">
+                        {LESSON_TYPE_LABEL[r.lesson_type as keyof typeof LESSON_TYPE_LABEL] ?? r.lesson_type}
+                      </span>
+                    )}
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                        r.report_status === "submitted" ? "bg-mint text-ink" : "bg-butter text-ink"
+                      }`}
+                    >
+                      {r.report_status === "submitted" ? "Submitted" : "Draft"}
+                    </span>
+                    {r.overall_rating != null && (
+                      <span className="rounded-full bg-sky px-2.5 py-0.5 text-[11px] font-semibold text-ink">
+                        Overall: {r.overall_rating}/5
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs text-ink-muted">
+                      {r.submitted_at
+                        ? `Submitted ${istDate(r.submitted_at)}`
+                        : `Saved ${istDate(r.updated_at)}`} · {r.instructor_name}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setViewingReport(viewingReport?.id === r.id ? null : r)}
+                      className="rounded-[8px] border border-line bg-card px-2.5 py-1 text-xs font-medium text-ink hover:bg-cream-dark"
+                    >
+                      {viewingReport?.id === r.id ? "Hide" : "View"}
+                    </button>
+                    {r.report_status === "draft" && (
+                      <button
+                        type="button"
+                        onClick={() => openEditDraft(r)}
+                        className="rounded-[8px] bg-primary px-2.5 py-1 text-xs font-semibold text-white hover:bg-primary-hover"
+                      >
+                        Edit Draft
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {viewingReport?.id === r.id && (
+                  <div className="mt-2 space-y-2 border-t border-line pt-3 text-xs text-ink">
+                    {Object.keys(r.skill_assessments ?? {}).length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {REPORT_SKILLS.map((sk) => {
+                          const val = r.skill_assessments[sk.key];
+                          if (!val) return null;
+                          const label = REPORT_SKILL_LEVELS.find((l) => l.value === val)?.label ?? val;
+                          return (
+                            <span key={sk.key} className="rounded-full border border-line bg-card px-2.5 py-0.5">
+                              {sk.label}: <strong>{label}</strong>
+                            </span>
+                          );
+                        })}
+                      </div>
+                    )}
+                    {r.learning_progress && (
+                      <div>
+                        <strong>Progress:</strong> {r.learning_progress}
+                      </div>
+                    )}
+                    {r.strengths && (
+                      <div>
+                        <strong>Performed well:</strong> {r.strengths}
+                      </div>
+                    )}
+                    {r.improvement_areas && (
+                      <div>
+                        <strong>Needs improvement:</strong> {r.improvement_areas}
+                      </div>
+                    )}
+                    {r.observed_difficulties && (
+                      <div>
+                        <strong>Observed difficulties:</strong> {r.observed_difficulties}
+                      </div>
+                    )}
+                    {r.additional_practice_skills && (
+                      <div>
+                        <strong>Additional practice:</strong> {r.additional_practice_skills}
+                      </div>
+                    )}
+                    {r.next_lesson_recommendations && (
+                      <div>
+                        <strong>Next lesson recommendations:</strong> {r.next_lesson_recommendations}
+                      </div>
+                    )}
+                    {r.instructor_remarks && (
+                      <div>
+                        <strong>Remarks:</strong> {r.instructor_remarks}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

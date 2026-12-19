@@ -12,6 +12,9 @@ from app.modules.progress.schemas import (
     AttemptOut,
     AttemptQuestionOut,
     AttemptSummaryOut,
+    LearnerReportCreate,
+    LearnerReportOut,
+    LearnerReportUpdate,
     ProgressSummaryOut,
     QuestionKeyOut,
     RateableLessonOut,
@@ -112,3 +115,71 @@ def get_attempt(attempt_id: uuid.UUID, ctx: Context = Depends(get_ctx)):
 @router.post("/practice/attempts/{attempt_id}/submit", response_model=AttemptOut)
 def submit_attempt(attempt_id: uuid.UUID, body: SubmitAttemptIn, ctx: Context = Depends(get_ctx)):
     return _attempt_out(ctx, service.submit_attempt(ctx, attempt_id, body.answers))
+
+
+# ---- learner reports -------------------------------------------------------------------
+def _reports_out(ctx: Context, rows) -> list[LearnerReportOut]:
+    if not rows:
+        return []
+    inames = service.instructor_names(ctx, {r.instructor_id for r in rows})
+    lnames = service.learner_names(ctx, {r.learner_id for r in rows})
+    return [
+        LearnerReportOut(
+            id=r.id,
+            learner_id=r.learner_id,
+            learner_name=lnames.get(r.learner_id, ""),
+            instructor_id=r.instructor_id,
+            instructor_name=inames.get(r.instructor_id, ""),
+            lesson_id=r.lesson_id,
+            lesson_date=r.lesson_date,
+            lesson_type=r.lesson_type,
+            skill_assessments=r.skill_assessments or {},
+            strengths=r.strengths,
+            improvement_areas=r.improvement_areas,
+            observed_difficulties=r.observed_difficulties,
+            additional_practice_skills=r.additional_practice_skills,
+            next_lesson_recommendations=r.next_lesson_recommendations,
+            overall_rating=r.overall_rating,
+            learning_progress=r.learning_progress,
+            instructor_remarks=r.instructor_remarks,
+            report_status=r.report_status,
+            submitted_at=r.submitted_at,
+            created_at=r.created_at,
+            updated_at=r.updated_at,
+        )
+        for r in rows
+    ]
+
+
+@router.get("/reports", response_model=list[LearnerReportOut])
+def list_reports(
+    learner_id: uuid.UUID | None = None,
+    report_status: str | None = None,
+    ctx: Context = Depends(get_ctx),
+):
+    return _reports_out(ctx, service.list_reports(ctx, learner_id=learner_id, status=report_status))
+
+
+@router.get("/learners/{learner_id}/reports", response_model=list[LearnerReportOut])
+def list_learner_reports(learner_id: uuid.UUID, ctx: Context = Depends(get_ctx)):
+    return _reports_out(ctx, service.list_reports(ctx, learner_id=learner_id))
+
+
+@router.get("/reports/{report_id}", response_model=LearnerReportOut)
+def get_report(report_id: uuid.UUID, ctx: Context = Depends(get_ctx)):
+    return _reports_out(ctx, [service.get_report(ctx, report_id)])[0]
+
+
+@router.post("/reports", response_model=LearnerReportOut, status_code=status.HTTP_201_CREATED)
+def create_report(body: LearnerReportCreate, ctx: Context = Depends(get_ctx)):
+    return _reports_out(ctx, [service.create_report(ctx, body)])[0]
+
+
+@router.patch("/reports/{report_id}", response_model=LearnerReportOut)
+def update_report(report_id: uuid.UUID, body: LearnerReportUpdate, ctx: Context = Depends(get_ctx)):
+    return _reports_out(ctx, [service.update_report(ctx, report_id, body)])[0]
+
+
+@router.post("/reports/{report_id}/submit", response_model=LearnerReportOut)
+def submit_report(report_id: uuid.UUID, ctx: Context = Depends(get_ctx)):
+    return _reports_out(ctx, [service.submit_report(ctx, report_id)])[0]

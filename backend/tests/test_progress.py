@@ -261,3 +261,79 @@ def test_rating_counts_appear_in_the_summary_for_the_learner(client, world, cloc
     me = client.get("/api/v1/progress/me", headers=login(client, world.emails["vikram"])).json()
     assert me["ratings"][0]["brake"] == 2 and me["ratings"][0]["comment"] == "Brakes late at junctions"
     assert me["readiness"]["ready_for_test"] is False
+
+
+def test_learner_report_draft_edit_submit_and_rbac(client, world, clock):
+    lesson_id = _completed_lesson(client, world, clock, "vikram", "anita", 9)
+    h_anita = login(client, world.emails["anita"])
+    h_rahul = login(client, world.emails["rahul"])
+    h_office = login(client, world.emails["office"])
+    h_vikram = login(client, world.emails["vikram"])
+
+    # Create draft linked to completed lesson: auto-populates lesson_date & lesson_type.
+    r_draft = client.post(
+        "/api/v1/progress/reports",
+        headers=h_anita,
+        json={
+            "learner_id": str(world.learners["vikram"]),
+            "lesson_id": lesson_id,
+            "skill_assessments": {
+                "steering_control": "good",
+                "mirror_usage": "needs_improvement",
+            },
+            "strengths": "Smooth steering on straight roads",
+            "improvement_areas": "Check mirrors before lane changes",
+            "report_status": "draft",
+        },
+    )
+    assert r_draft.status_code == 201, r_draft.text
+    draft = r_draft.json()
+    assert draft["report_status"] == "draft"
+    assert draft["lesson_date"] == TOMORROW.isoformat()
+    assert draft["lesson_type"] == "on_road"
+    assert draft["submitted_at"] is None
+    rid = draft["id"]
+
+    # Learner cannot see drafts; other instructor cannot see/edit; office cannot create/edit.
+    assert client.get(f"/api/v1/progress/learners/{world.learners['vikram']}/reports", headers=h_vikram).json() == []
+    assert client.patch(f"/api/v1/progress/reports/{rid}", headers=h_rahul, json={"overall_rating": 4}).status_code == 404
+    assert client.post(
+        "/api/v1/progress/reports",
+        headers=h_office,
+        json={"learner_id": str(world.learners["vikram"]), "report_status": "draft"},
+    ).status_code == 403
+
+    # Author instructor can update draft and submit it.
+    r_upd = client.patch(
+        f"/api/v1/progress/reports/{rid}",
+        headers=h_anita,
+        json={
+            "overall_rating": 4,
+            "learning_progress": "On track",
+            "instructor_remarks": "Ready for city traffic practice next",
+        },
+    )
+    assert r_upd.status_code == 200
+    assert r_upd.json()["overall_rating"] == 4
+
+    r_sub = client.post(f"/api/v1/progress/reports/{rid}/submit", headers=h_anita)
+    assert r_sub.status_code == 200
+    submitted = r_sub.json()
+    assert submitted["report_status"] == "submitted"
+    assert submitted["submitted_at"] is not None
+
+    # Submitted report cannot be edited.
+    r_edit_sub = client.patch(
+        f"/api/v1/progress/reports/{rid}",
+        headers=h_anita,
+        json={"instructor_remarks": "Tampered"},
+    )
+    assert r_edit_sub.status_code == 422 and code(r_edit_sub) == "REPORT_ALREADY_SUBMITTED"
+
+    # Learner and office can now view the submitted report.
+    learner_reports = client.get(
+        f"/api/v1/progress/learners/{world.learners['vikram']}/reports", headers=h_vikram
+    ).json()
+    assert len(learner_reports) == 1 and learner_reports[0]["id"] == rid
+    office_reports = client.get("/api/v1/progress/reports", headers=h_office).json()
+    assert len(office_reports) == 1 and office_reports[0]["instructor_name"] == "Anita"

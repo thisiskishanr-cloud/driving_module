@@ -21,6 +21,7 @@ from sqlalchemy.exc import IntegrityError
 from app.core.context import Context
 from app.core.errors import Conflict, NotFound, PermissionDenied, RuleViolation, translate_integrity_error
 from app.core.principal import Role
+from app.core.timeutil import ist_date
 from app.modules.courses import service as courses
 from app.modules.learners import service as learners
 from app.modules.learners.models import Learner
@@ -29,12 +30,13 @@ from app.modules.progress import rules
 from app.modules.progress.models import (
     RATEABLE_LESSON_TYPES,
     SKILLS,
+    LearnerReport,
     PracticeAttempt,
     PracticeQuestion,
     SkillRating,
 )
 from app.modules.progress.question_bank import QUESTIONS
-from app.modules.progress.schemas import SkillRatingIn
+from app.modules.progress.schemas import LearnerReportCreate, LearnerReportUpdate, SkillRatingIn
 
 QUESTIONS_PER_ATTEMPT = 15
 TIME_LIMIT = timedelta(minutes=10)
@@ -290,3 +292,175 @@ def summary(ctx: Context, learner_id: uuid.UUID) -> tuple[Learner, str, list[Ski
 def my_learner_id(ctx: Context) -> uuid.UUID:
     ctx.require("progress.read_own")
     return learners.require_own_learner(ctx).id
+
+
+# =========================================================================================
+# Learner reports (instructor-authored progress reports)
+# =========================================================================================
+def _visible_reports(ctx: Context):
+    q = select(LearnerReport)
+    if ctx.can("progress.read_all"):
+        return q
+    if ctx.role == Role.learner:
+        ctx.require("progress.read_own")
+        return q.where(
+            LearnerReport.learner_id == learners.require_own_learner(ctx).id,
+            LearnerReport.report_status == "submitted",
+        )
+    ctx.require("progress.read_rated")
+    return q.where(LearnerReport.instructor_id == _require_instructor(ctx).id)
+
+
+def list_reports(
+    ctx: Context,
+    *,
+    learner_id: uuid.UUID | None = None,
+    status: str | None = None,
+) -> list[LearnerReport]:
+    q = _visible_reports(ctx)
+    if learner_id is not None:
+        q = q.where(LearnerReport.learner_id == learner_id)
+    if status is not None:
+        q = q.where(LearnerReport.report_status == status)
+    return list(ctx.db.scalars(q.order_by(LearnerReport.created_at.desc(), LearnerReport.id)).all())
+
+
+def get_report(ctx: Context, report_id: uuid.UUID, *, for_update: bool = False) -> LearnerReport:
+    q = _visible_reports(ctx).where(LearnerReport.id == report_id)
+    if for_update:
+        q = q.with_for_update().execution_options(populate_existing=True)
+    report = ctx.db.scalar(q)
+    if report is None:
+        raise NotFound("NOT_FOUND", "Learner report not found.")
+    return report
+
+
+def _resolve_lesson_details(
+    ctx: Context,
+    *,
+    instructor_id: uuid.UUID,
+    learner_id: uuid.UUID,
+    lesson_id: uuid.UUID | None,
+    lesson_date,
+    lesson_type: str | None,
+):
+    if lesson_id is None:
+        return lesson_date, lesson_type
+    lesson = lessons.get_lesson(ctx, lesson_id)
+    if lesson.instructor_id != instructor_id:
+        raise PermissionDenied("NOT_LESSON_INSTRUCTOR", "Only the instructor who taught this lesson may attach it.")
+    if lesson.learner_id != learner_id:
+        raise RuleViolation("LESSON_LEARNER_MISMATCH", "Selected lesson does not belong to this learner.")
+    return lesson_date or ist_date(lesson.starts_at), lesson_type or lesson.lesson_type
+
+
+def _validate_submit(report: LearnerReport) -> None:
+    if report.overall_rating is None:
+        raise RuleViolation("OVERALL_RATING_REQUIRED", "Overall rating (1-5) is required to submit a report.")
+    if not report.skill_assessments:
+        raise RuleViolation("SKILL_ASSESSMENT_REQUIRED", "Rate at least one driving skill before submitting.")
+
+
+def create_report(ctx: Context, data: LearnerReportCreate) -> LearnerReport:
+    ctx.require("progress.rate")
+    me = _require_instructor(ctx)
+    learner = learners.get_learner(ctx, data.learner_id)
+    l_date, l_type = _resolve_lesson_details(
+        ctx,
+        instructor_id=me.id,
+        learner_id=learner.id,
+        lesson_id=data.lesson_id,
+        lesson_date=data.lesson_date,
+        lesson_type=data.lesson_type,
+    )
+    is_submit = data.report_status == "submitted"
+    report = LearnerReport(
+        branch_id=learner.branch_id,
+        learner_id=learner.id,
+        instructor_id=me.id,
+        lesson_id=data.lesson_id,
+        lesson_date=l_date,
+        lesson_type=l_type,
+        skill_assessments=dict(data.skill_assessments),
+        strengths=data.strengths,
+        improvement_areas=data.improvement_areas,
+        observed_difficulties=data.observed_difficulties,
+        additional_practice_skills=data.additional_practice_skills,
+        next_lesson_recommendations=data.next_lesson_recommendations,
+        overall_rating=data.overall_rating,
+        learning_progress=data.learning_progress,
+        instructor_remarks=data.instructor_remarks,
+        report_status=data.report_status,
+        submitted_at=ctx.now if is_submit else None,
+    )
+    if is_submit:
+        _validate_submit(report)
+    try:
+        with ctx.db.begin_nested():
+            ctx.db.add(report)
+            ctx.db.flush()
+    except IntegrityError as exc:
+        raise translate_integrity_error(exc) from None
+    return report
+
+
+def update_report(ctx: Context, report_id: uuid.UUID, data: LearnerReportUpdate) -> LearnerReport:
+    ctx.require("progress.rate")
+    me = _require_instructor(ctx)
+    report = get_report(ctx, report_id, for_update=True)
+    if report.instructor_id != me.id:
+        raise PermissionDenied("NOT_REPORT_AUTHOR", "Only the author instructor may edit this report.")
+    if report.report_status != "draft":
+        raise RuleViolation("REPORT_ALREADY_SUBMITTED", "Submitted reports cannot be modified.")
+
+    updates = data.model_dump(exclude_unset=True)
+    if "lesson_id" in updates:
+        l_date, l_type = _resolve_lesson_details(
+            ctx,
+            instructor_id=me.id,
+            learner_id=report.learner_id,
+            lesson_id=updates["lesson_id"],
+            lesson_date=updates.get("lesson_date", report.lesson_date),
+            lesson_type=updates.get("lesson_type", report.lesson_type),
+        )
+        report.lesson_id = updates.pop("lesson_id")
+        report.lesson_date = l_date
+        report.lesson_type = l_type
+        updates.pop("lesson_date", None)
+        updates.pop("lesson_type", None)
+
+    for k, v in updates.items():
+        setattr(report, k, dict(v) if k == "skill_assessments" and v is not None else v)
+
+    try:
+        with ctx.db.begin_nested():
+            ctx.db.flush()
+    except IntegrityError as exc:
+        raise translate_integrity_error(exc) from None
+    return report
+
+
+def submit_report(ctx: Context, report_id: uuid.UUID) -> LearnerReport:
+    ctx.require("progress.rate")
+    me = _require_instructor(ctx)
+    report = get_report(ctx, report_id, for_update=True)
+    if report.instructor_id != me.id:
+        raise PermissionDenied("NOT_REPORT_AUTHOR", "Only the author instructor may submit this report.")
+    if report.report_status == "submitted":
+        raise RuleViolation("REPORT_ALREADY_SUBMITTED", "This report is already submitted.")
+    _validate_submit(report)
+    report.report_status = "submitted"
+    report.submitted_at = ctx.now
+    try:
+        with ctx.db.begin_nested():
+            ctx.db.flush()
+    except IntegrityError as exc:
+        raise translate_integrity_error(exc) from None
+    return report
+
+
+def learner_names(ctx: Context, ids: set[uuid.UUID]) -> dict[uuid.UUID, str]:
+    if not ids:
+        return {}
+    rows = ctx.db.scalars(select(Learner).where(Learner.id.in_(ids))).all()
+    return {lr.id: lr.full_name for lr in rows}

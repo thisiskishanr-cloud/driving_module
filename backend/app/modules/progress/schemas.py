@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 import uuid
-from typing import Any
+from datetime import date
+from typing import Any, Literal
 
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 
 from app.core.schemas import OutSchema, Schema, UTCDateTime, ist_iso
-from app.modules.progress.models import SKILLS
+from app.modules.progress.models import REPORT_SKILL_KEYS, SKILLS
 
 Score = int | None
 
@@ -122,3 +123,80 @@ class ProgressSummaryOut(OutSchema):
     ratings: list[SkillRatingOut]
     attempts: list[AttemptSummaryOut]
     readiness: dict[str, Any]
+
+
+ReportSkillLevel = Literal["needs_improvement", "average", "good", "excellent"]
+ReportStatus = Literal["draft", "submitted"]
+
+
+def _validate_skill_keys(v: dict[str, ReportSkillLevel]) -> dict[str, ReportSkillLevel]:
+    unknown = set(v) - set(REPORT_SKILL_KEYS)
+    if unknown:
+        raise ValueError(f"Unknown skill assessment key(s): {', '.join(sorted(unknown))}")
+    return v
+
+
+class LearnerReportCreate(Schema):
+    learner_id: uuid.UUID
+    lesson_id: uuid.UUID | None = None
+    lesson_date: date | None = None
+    lesson_type: str | None = Field(None, max_length=30)
+    skill_assessments: dict[str, ReportSkillLevel] = Field(default_factory=dict)
+    strengths: str | None = Field(None, max_length=2000)
+    improvement_areas: str | None = Field(None, max_length=2000)
+    observed_difficulties: str | None = Field(None, max_length=2000)
+    additional_practice_skills: str | None = Field(None, max_length=2000)
+    next_lesson_recommendations: str | None = Field(None, max_length=2000)
+    overall_rating: int | None = Field(None, ge=1, le=5)
+    learning_progress: str | None = Field(None, max_length=100)
+    instructor_remarks: str | None = Field(None, max_length=2000)
+    report_status: ReportStatus = "draft"
+
+    @field_validator("skill_assessments")
+    @classmethod
+    def _skills_valid(cls, v: dict[str, ReportSkillLevel]) -> dict[str, ReportSkillLevel]:
+        return _validate_skill_keys(v)
+
+
+class LearnerReportUpdate(Schema):
+    lesson_id: uuid.UUID | None = None
+    lesson_date: date | None = None
+    lesson_type: str | None = Field(None, max_length=30)
+    skill_assessments: dict[str, ReportSkillLevel] | None = None
+    strengths: str | None = Field(None, max_length=2000)
+    improvement_areas: str | None = Field(None, max_length=2000)
+    observed_difficulties: str | None = Field(None, max_length=2000)
+    additional_practice_skills: str | None = Field(None, max_length=2000)
+    next_lesson_recommendations: str | None = Field(None, max_length=2000)
+    overall_rating: int | None = Field(None, ge=1, le=5)
+    learning_progress: str | None = Field(None, max_length=100)
+    instructor_remarks: str | None = Field(None, max_length=2000)
+
+    @field_validator("skill_assessments")
+    @classmethod
+    def _skills_valid(cls, v: dict[str, ReportSkillLevel] | None) -> dict[str, ReportSkillLevel] | None:
+        return _validate_skill_keys(v) if v is not None else None
+
+
+class LearnerReportOut(OutSchema):
+    id: uuid.UUID
+    learner_id: uuid.UUID
+    learner_name: str
+    instructor_id: uuid.UUID
+    instructor_name: str
+    lesson_id: uuid.UUID | None
+    lesson_date: date | None
+    lesson_type: str | None
+    skill_assessments: dict[str, str]
+    strengths: str | None
+    improvement_areas: str | None
+    observed_difficulties: str | None
+    additional_practice_skills: str | None
+    next_lesson_recommendations: str | None
+    overall_rating: int | None
+    learning_progress: str | None
+    instructor_remarks: str | None
+    report_status: str
+    submitted_at: UTCDateTime | None
+    created_at: UTCDateTime
+    updated_at: UTCDateTime

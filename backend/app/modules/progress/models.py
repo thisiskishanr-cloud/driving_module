@@ -17,11 +17,12 @@ Hard rules enforced by PostgreSQL:
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     Index,
@@ -120,4 +121,52 @@ class PracticeAttempt(BaseModel):
                         name="correct_count_range"),
         Index("uq_practice_attempts_one_in_progress", "learner_id", unique=True,
               postgresql_where=text("status = 'in_progress' AND deleted_at IS NULL")),
+    )
+
+
+REPORT_SKILL_KEYS = (
+    "steering_control",
+    "starting_and_stopping",
+    "gear_and_clutch_control",
+    "road_positioning",
+    "turning_and_junctions",
+    "reversing",
+    "parking",
+    "hill_starts",
+    "mirror_usage",
+    "traffic_awareness",
+    "road_safety",
+)
+REPORT_SKILL_LEVELS = ("needs_improvement", "average", "good", "excellent")
+REPORT_STATUSES = ("draft", "submitted")
+
+
+class LearnerReport(BaseModel):
+    __tablename__ = "learner_reports"
+
+    learner_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("learners.id"), index=True)
+    instructor_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("instructors.id"), index=True)
+    lesson_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("lessons.id"), index=True)
+    lesson_date: Mapped[date | None] = mapped_column(Date)
+    lesson_type: Mapped[str | None] = mapped_column(String(30))
+    skill_assessments: Mapped[dict] = mapped_column(JSONB, default=dict, server_default="{}")
+    strengths: Mapped[str | None] = mapped_column(Text)
+    improvement_areas: Mapped[str | None] = mapped_column(Text)
+    observed_difficulties: Mapped[str | None] = mapped_column(Text)
+    additional_practice_skills: Mapped[str | None] = mapped_column(Text)
+    next_lesson_recommendations: Mapped[str | None] = mapped_column(Text)
+    overall_rating: Mapped[int | None] = mapped_column(SmallInteger)
+    learning_progress: Mapped[str | None] = mapped_column(String(100))
+    instructor_remarks: Mapped[str | None] = mapped_column(Text)
+    report_status: Mapped[str] = mapped_column(String(20), default="draft", server_default="draft")
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        CheckConstraint("report_status IN ('draft','submitted')", name="report_status_valid"),
+        CheckConstraint("overall_rating IS NULL OR overall_rating BETWEEN 1 AND 5", name="overall_rating_range"),
+        CheckConstraint("(report_status = 'submitted') = (submitted_at IS NOT NULL)", name="submitted_at_matches_status"),
+        CheckConstraint(
+            "report_status <> 'submitted' OR overall_rating IS NOT NULL",
+            name="submitted_requires_overall_rating",
+        ),
     )
