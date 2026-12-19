@@ -3,9 +3,17 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { ErrorBox } from "@/components/ErrorBox";
-import { api } from "@/lib/api";
+import { ApiError, api } from "@/lib/api";
 import { istDate, istTime, istToday } from "@/lib/time";
-import { LESSON_TYPE_LABEL, type Availability, type Enrollment, type Instructor, type Lesson, type Vehicle } from "@/lib/types";
+import {
+  LESSON_TYPE_LABEL,
+  type Availability,
+  type Enrollment,
+  type Instructor,
+  type Lesson,
+  type Vehicle,
+  type WaitlistEntry,
+} from "@/lib/types";
 
 const TIMES = Array.from({ length: (20 - 6) * 4 }, (_, i) => {
   const m = 6 * 60 + i * 15;
@@ -33,6 +41,7 @@ export default function BookPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [booked, setBooked] = useState<Lesson | null>(null);
+  const [waitlisted, setWaitlisted] = useState<WaitlistEntry | null>(null);
 
   useEffect(() => {
     Promise.all([
@@ -83,6 +92,7 @@ export default function BookPage() {
     setSubmitting(true);
     setError(null);
     setBooked(null);
+    setWaitlisted(null);
     try {
       const lesson = await api<Lesson>("/lessons", {
         method: "POST",
@@ -100,6 +110,25 @@ export default function BookPage() {
       const refreshed = await api<Enrollment[]>("/enrollments", { query: { status: "active" } });
       setEnrollments(refreshed);
       setAvailability(null);
+    } catch (err) {
+      setError(err);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  // A full slot (no instructor or vehicle free) can be waitlisted; any other refusal cannot.
+  const slotFull = error instanceof ApiError && ["NO_INSTRUCTOR_AVAILABLE", "NO_VEHICLE_AVAILABLE"].includes(error.code);
+
+  async function joinWaitlist() {
+    setSubmitting(true);
+    try {
+      const entry = await api<WaitlistEntry>("/fleet/waitlist", {
+        method: "POST",
+        body: { enrollment_id: enrollmentId, starts_at: `${day}T${time}:00+05:30`, lesson_type: lessonType },
+      });
+      setWaitlisted(entry);
+      setError(null);
     } catch (err) {
       setError(err);
     } finally {
@@ -247,6 +276,25 @@ export default function BookPage() {
           </div>
 
           <ErrorBox error={error} />
+          {slotFull && !instructorId && !vehicleId && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[16px] bg-lavender p-4 text-sm text-ink">
+              <span>This slot is full. Join the waitlist and you are offered it first if a lesson is cancelled.</span>
+              <button
+                type="button"
+                onClick={joinWaitlist}
+                disabled={submitting}
+                className="rounded-[12px] bg-primary px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-primary-hover disabled:opacity-50"
+              >
+                Join waitlist
+              </button>
+            </div>
+          )}
+          {waitlisted && (
+            <div className="rounded-[16px] bg-mint p-4 text-sm text-ink">
+              On the waitlist for {istDate(waitlisted.starts_at)} {istTime(waitlisted.starts_at)} — position{" "}
+              <b>#{waitlisted.position}</b>. It shows on the timetable for that day.
+            </div>
+          )}
 
           <div className="flex flex-wrap gap-2.5">
             <button

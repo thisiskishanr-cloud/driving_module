@@ -5,7 +5,7 @@ import { ErrorBox } from "@/components/ErrorBox";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { humanDuration, istDate, istMinutes, istTime, istToday, shiftDate } from "@/lib/time";
-import { LESSON_TYPE_LABEL, type Instructor, type Lesson } from "@/lib/types";
+import { LESSON_TYPE_LABEL, type Instructor, type Lesson, type WaitlistEntry } from "@/lib/types";
 
 const OPEN = 6 * 60;
 const CLOSE = 20 * 60;
@@ -34,6 +34,7 @@ export default function TimetablePage() {
   const [day, setDay] = useState<string>(() => istToday(1));
   const [instructors, setInstructors] = useState<Instructor[]>([]);
   const [lessons, setLessons] = useState<Lesson[]>([]);
+  const [waitlist, setWaitlist] = useState<WaitlistEntry[]>([]);
   const [showCancelled, setShowCancelled] = useState(false);
   const [selected, setSelected] = useState<Lesson | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -43,19 +44,24 @@ export default function TimetablePage() {
     setLoading(true);
     setError(null);
     try {
-      const [ins, les] = await Promise.all([
+      const canWaitlist = me?.role !== "instructor";
+      const [ins, les, wl] = await Promise.all([
         api<Instructor[]>("/instructors"),
         api<Lesson[]>("/lessons", { query: { from: day, to: day } }),
+        canWaitlist
+          ? api<WaitlistEntry[]>("/fleet/waitlist", { query: { day_from: day, day_to: day } })
+          : Promise.resolve([] as WaitlistEntry[]),
       ]);
       setInstructors(ins);
       setLessons(les);
+      setWaitlist(wl);
       setSelected((cur) => (cur ? les.find((l) => l.id === cur.id) ?? null : null));
     } catch (e) {
       setError(e);
     } finally {
       setLoading(false);
     }
-  }, [day]);
+  }, [day, me]);
 
   useEffect(() => {
     load();
@@ -161,6 +167,7 @@ export default function TimetablePage() {
 
       <ErrorBox error={error} />
       <Legend />
+      <WaitlistStrip entries={waitlist} learner={me?.role === "learner"} onChanged={load} />
 
       <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
         <div className="min-w-0 flex-1 overflow-x-auto rounded-[20px] bg-card p-3 shadow-soft sm:p-4">
@@ -240,6 +247,106 @@ export default function TimetablePage() {
         </aside>
       </div>
     </div>
+  );
+}
+
+/** Waitlist state for the day: who is queued for which full slot, and live offers (claimable by the learner). */
+function WaitlistStrip({ entries, learner, onChanged }: { entries: WaitlistEntry[]; learner: boolean; onChanged: () => void }) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  if (entries.length === 0) return null;
+  const bySlot = new Map<string, WaitlistEntry[]>();
+  for (const e of entries) bySlot.set(e.starts_at, [...(bySlot.get(e.starts_at) ?? []), e]);
+
+  async function act(path: string, id: string) {
+    setBusy(id);
+    setError(null);
+    try {
+      await api(path, { method: "POST" });
+      onChanged();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <section aria-label="Waitlist" className="rounded-[20px] bg-card p-4 shadow-soft">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+          {learner ? "Your waitlisted slots" : "Waitlist for full slots"}
+        </div>
+        <span className="text-[11px] text-ink-muted">A freed slot is offered to the first eligible learner in line.</span>
+      </div>
+      <div className="mt-2.5 flex flex-wrap gap-3">
+        {[...bySlot.entries()].map(([slot, list]) => (
+          <div key={slot} className="min-w-[220px] flex-1 rounded-[16px] bg-cream/70 p-3">
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-semibold text-ink">{istTime(slot)} IST</span>
+              <span className="rounded-full bg-lavender px-2 py-0.5 text-[11px] font-semibold text-ink">
+                {list.length} in line
+              </span>
+            </div>
+            <ul className="mt-2 space-y-1.5">
+              {list.map((e) => (
+                <li key={e.id} className="flex items-center justify-between gap-2 rounded-[12px] bg-card px-2.5 py-1.5 text-xs">
+                  <span className="truncate text-ink">
+                    <b>#{e.position}</b> {e.learner_name}
+                    <span className="text-ink-muted"> · {LESSON_TYPE_LABEL[e.lesson_type]}</span>
+                  </span>
+                  {e.status === "offered" && e.offer ? (
+                    learner ? (
+                      <span className="flex shrink-0 gap-1">
+                        <button
+                          type="button"
+                          disabled={busy !== null}
+                          onClick={() => act(`/fleet/waitlist/offers/${e.offer!.id}/claim`, e.id)}
+                          className="rounded-[8px] bg-primary px-2 py-1 text-[11px] font-semibold text-white hover:bg-primary-hover disabled:opacity-50"
+                        >
+                          Claim until {istTime(e.offer.expires_at)}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy !== null}
+                          onClick={() => act(`/fleet/waitlist/offers/${e.offer!.id}/decline`, e.id)}
+                          className="rounded-[8px] border border-line px-2 py-1 text-[11px] font-semibold text-ink hover:bg-cream disabled:opacity-50"
+                        >
+                          Pass
+                        </button>
+                      </span>
+                    ) : (
+                      <span className="shrink-0 rounded-full bg-butter px-2 py-0.5 text-[11px] font-semibold text-ink">
+                        Offered · until {istTime(e.offer.expires_at)}
+                      </span>
+                    )
+                  ) : (
+                    <span className="flex shrink-0 items-center gap-1">
+                      <span className="rounded-full bg-sky px-2 py-0.5 text-[11px] font-semibold text-ink">Waiting</span>
+                      {learner && (
+                        <button
+                          type="button"
+                          disabled={busy !== null}
+                          onClick={() => act(`/fleet/waitlist/${e.id}/withdraw`, e.id)}
+                          className="rounded-[8px] px-1.5 py-0.5 text-[11px] text-ink-muted hover:bg-cream hover:text-ink"
+                        >
+                          Leave
+                        </button>
+                      )}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+      {error ? (
+        <div className="mt-2">
+          <ErrorBox error={error} />
+        </div>
+      ) : null}
+    </section>
   );
 }
 

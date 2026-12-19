@@ -520,3 +520,139 @@ export interface OwnerDashboard {
   enquiries_total: number;
   enquiry_conversion_rate_percent: number;
 }
+export type DueBadge = "ok" | "due_soon" | "expired" | "due" | "missing";
+
+export interface FleetProfile {
+  fitness_expires_on: string;
+  puc_expires_on: string;
+  service_due_on: string;
+  service_due_km: number;
+  odometer_km: number;
+  last_serviced_on: string | null;
+  status: "available" | "broken_down";
+  unavailable_since: string | null;
+  unavailable_reason: string | null;
+}
+
+export interface VehicleCard {
+  id: string;
+  registration_number: string;
+  make_model: string;
+  vehicle_type: "car" | "two_wheeler";
+  transmission: string;
+  is_active: boolean;
+  insurance_expires_on: string;
+  profile: FleetProfile | null;
+  badges: Record<"insurance" | "fitness" | "puc" | "service", DueBadge>;
+  schedulable: boolean;
+  blocked: { code: string; message: string } | null;
+  upcoming_lessons: number;
+  last_km_per_litre: string | null;
+  open_items: number;
+}
+
+export interface FuelLog {
+  id: string;
+  filled_at: string;
+  litres: string;
+  odometer_km: number;
+  amount_paise: number;
+  km_since_last: number | null;
+  km_per_litre: string | null;
+  anomaly: boolean;
+  anomaly_reason: string | null;
+}
+
+export interface Candidate {
+  id: string;
+  label: string;
+  ok: boolean;
+  reason_code: string | null;
+  reason: string | null;
+}
+
+export interface AffectedLesson {
+  lesson_id: string;
+  starts_at: string;
+  starts_at_local: string;
+  learner_name: string;
+  requires_woman_instructor: boolean;
+  instructor_id: string;
+  instructor_name: string;
+  vehicle_id: string | null;
+  vehicle_registration: string | null;
+  lesson_type: LessonType;
+  vehicles: Candidate[];
+  instructors: Candidate[];
+}
+
+export interface Absence {
+  id: string;
+  instructor_id: string;
+  instructor_name: string;
+  starts_at: string;
+  ends_at: string;
+  reason: string;
+}
+
+export interface Fine {
+  id: string;
+  vehicle_id: string;
+  vehicle_registration: string;
+  occurred_at: string;
+  amount_paise: number;
+  offence: string;
+  challan_number: string;
+  status: "attributed" | "unattributed";
+  lesson_id: string | null;
+  instructor_name: string | null;
+  learner_name: string | null;
+}
+
+export type QueueKind =
+  | "vehicle_breakdown"
+  | "instructor_unavailable"
+  | "fine_unattributed"
+  | "fuel_anomaly"
+  | "paper_due"
+  | "service_due";
+
+export interface QueueItem {
+  id: string;
+  kind: QueueKind;
+  severity: "info" | "warning" | "critical";
+  title: string;
+  detail: string;
+  vehicle_id: string | null;
+  instructor_id: string | null;
+  lesson_id: string | null;
+  fine_id: string | null;
+  due_on: string | null;
+  status: "open" | "resolved";
+  created_at: string;
+  resolved_at: string | null;
+  resolution: string | null;
+}
+
+export interface WaitlistOffer {
+  id: string;
+  starts_at: string;
+  expires_at: string;
+  instructor_id: string;
+  vehicle_id: string | null;
+  status: string;
+}
+
+export interface WaitlistEntry {
+  id: string;
+  learner_id: string;
+  learner_name: string;
+  enrollment_id: string;
+  starts_at: string;
+  starts_at_local: string;
+  lesson_type: LessonType;
+  status: "waiting" | "offered" | "booked" | "withdrawn" | "expired";
+  position: number | null;
+  lesson_id: string | null;
+  offer: WaitlistOffer | null;
+}
