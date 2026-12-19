@@ -130,6 +130,46 @@ def resolve_item(ctx: Context, item_id: uuid.UUID, resolution: str) -> OfficeQue
     if item.status != "open":
         raise RuleViolation("INVALID_STATE_TRANSITION", "This item is already resolved.")
     _close(ctx, item, resolution)
+
+    if item.vehicle_id is not None:
+        day = today(ctx)
+        p = get_profile(ctx, item.vehicle_id, for_update=True)
+        if item.kind == "service_due" and p is not None:
+            p.last_serviced_on = day
+            if p.service_due_on <= day:
+                p.service_due_on = day + timedelta(days=90)
+            if p.service_due_km <= p.odometer_km:
+                p.service_due_km = p.odometer_km + 5000
+            for other in ctx.db.scalars(select(OfficeQueueItem).where(
+                OfficeQueueItem.vehicle_id == item.vehicle_id,
+                OfficeQueueItem.kind == "service_due",
+                OfficeQueueItem.status == "open",
+                OfficeQueueItem.id != item.id,
+            )).all():
+                _close(ctx, other, resolution)
+        elif item.kind == "paper_due":
+            parts = item.dedupe_key.split(":")
+            what = parts[2] if len(parts) > 2 else ""
+            if what == "fitness" and p is not None and p.fitness_expires_on < day:
+                p.fitness_expires_on = day + timedelta(days=365)
+            elif what == "puc" and p is not None and p.puc_expires_on < day:
+                p.puc_expires_on = day + timedelta(days=180)
+            elif what == "insurance" and ctx.can("lessons.resources.write"):
+                v = _vehicle(ctx, item.vehicle_id)
+                if v.insurance_expires_on < day:
+                    lessons.update_vehicle(ctx, v.id, VehicleUpdate(insurance_expires_on=day + timedelta(days=365)))
+        elif item.kind == "vehicle_breakdown" and p is not None and p.status == "broken_down":
+            remaining = ctx.db.scalar(select(func.count()).select_from(OfficeQueueItem).where(
+                OfficeQueueItem.vehicle_id == item.vehicle_id,
+                OfficeQueueItem.kind == "vehicle_breakdown",
+                OfficeQueueItem.status == "open",
+                OfficeQueueItem.id != item.id,
+            ))
+            if not remaining:
+                p.status = "available"
+                p.unavailable_since = None
+                p.unavailable_reason = None
+
     ctx.db.flush()
     return item
 

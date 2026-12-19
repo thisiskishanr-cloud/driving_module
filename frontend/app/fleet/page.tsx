@@ -59,6 +59,7 @@ export default function FleetPage() {
   const [error, setError] = useState<unknown>(null);
   const [loading, setLoading] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -70,6 +71,7 @@ export default function FleetPage() {
       ]);
       setVehicles(v);
       setQueue(q);
+      setRefreshKey((k) => k + 1);
     } catch (e) {
       setError(e);
     } finally {
@@ -185,8 +187,8 @@ export default function FleetPage() {
         </div>
       )}
       {tab === "queue" && staff && <QueueView items={queue} onChanged={load} />}
-      {tab === "absences" && staff && <AbsencesView onChanged={load} />}
-      {tab === "fines" && staff && <FinesView vehicles={vehicles} queueCount={queue.length} onChanged={load} />}
+      {tab === "absences" && staff && <AbsencesView refreshKey={refreshKey} onChanged={load} />}
+      {tab === "fines" && staff && <FinesView vehicles={vehicles} refreshKey={refreshKey} onChanged={load} />}
     </div>
   );
 }
@@ -593,7 +595,7 @@ function QueueRow({ item, onChanged }: { item: QueueItem; onChanged: () => void 
     setError(null);
     try {
       await api(`/fleet/queue/${item.id}/resolve`, { method: "POST", body: { resolution: note } });
-      onChanged();
+      await onChanged();
     } catch (err) {
       setError(err);
     }
@@ -655,7 +657,7 @@ function QueueRow({ item, onChanged }: { item: QueueItem; onChanged: () => void 
 // =========================================================================================
 // Instructor absences
 // =========================================================================================
-function AbsencesView({ onChanged }: { onChanged: () => void }) {
+function AbsencesView({ refreshKey, onChanged }: { refreshKey: number; onChanged: () => void }) {
   const [instructors, setInstructors] = useState<Instructor[]>([]);
   const [absences, setAbsences] = useState<Absence[]>([]);
   const [affected, setAffected] = useState<Record<string, AffectedLesson[]>>({});
@@ -676,7 +678,7 @@ function AbsencesView({ onChanged }: { onChanged: () => void }) {
   }, []);
   useEffect(() => {
     load();
-  }, [load]);
+  }, [load, refreshKey]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -755,14 +757,14 @@ function AbsencesView({ onChanged }: { onChanged: () => void }) {
 // =========================================================================================
 // Fines
 // =========================================================================================
-function FinesView({ vehicles, queueCount, onChanged }: { vehicles: VehicleCard[]; queueCount: number; onChanged: () => void }) {
+function FinesView({ vehicles, refreshKey, onChanged }: { vehicles: VehicleCard[]; refreshKey: number; onChanged: () => void }) {
   const [fines, setFines] = useState<Fine[]>([]);
   const [f, setF] = useState({ vehicle_id: "", day: istToday(), time: "10:00", amount: "500", offence: "", challan: "" });
   const [error, setError] = useState<unknown>(null);
   const load = useCallback(() => api<Fine[]>("/fleet/fines").then(setFines).catch(setError), []);
   useEffect(() => {
     load();
-  }, [load, queueCount]);
+  }, [load, refreshKey]);
   const vehicleId = f.vehicle_id || vehicles[0]?.id || "";
 
   async function submit(e: React.FormEvent) {

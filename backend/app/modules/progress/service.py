@@ -302,7 +302,7 @@ def _report_to_rating_input(report: LearnerReport, vehicle_type: str) -> rules.R
     if all(v is None for v in mapped.values()):
         return None
     return rules.RatingInput(
-        lesson_id=report.lesson_id or report.id,
+        lesson_id=report.id,
         lesson_starts_at=report.submitted_at or report.created_at,
         scores=mapped,
     )
@@ -312,14 +312,11 @@ def readiness_inputs(ctx: Context, learner_id: uuid.UUID, vehicle_type: str
                      ) -> tuple[list[rules.RatingInput], list[rules.AttemptInput]]:
     ratings = ctx.db.scalars(select(SkillRating).where(
         SkillRating.learner_id == learner_id, SkillRating.vehicle_type == vehicle_type)).all()
-    rated_lesson_ids = {r.lesson_id for r in ratings}
     rating_inputs = [rules.RatingInput(r.lesson_id, r.lesson_starts_at, r.scores()) for r in ratings]
 
     reports = ctx.db.scalars(select(LearnerReport).where(
         LearnerReport.learner_id == learner_id, LearnerReport.report_status == "submitted")).all()
     for rep in reports:
-        if rep.lesson_id is not None and rep.lesson_id in rated_lesson_ids:
-            continue
         converted = _report_to_rating_input(rep, vehicle_type)
         if converted is not None:
             rating_inputs.append(converted)

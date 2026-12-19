@@ -66,11 +66,16 @@ function StaffProgress() {
       })
       .catch(setError);
   }, []);
+  const loadSummary = useCallback(() => {
+    if (!learnerId) return;
+    api<ProgressSummary>(`/progress/learners/${learnerId}`).then(setSummary).catch(setError);
+  }, [learnerId]);
+
   useEffect(() => {
     if (!learnerId) return;
     setSummary(null);
-    api<ProgressSummary>(`/progress/learners/${learnerId}`).then(setSummary).catch(setError);
-  }, [learnerId]);
+    loadSummary();
+  }, [learnerId, loadSummary]);
 
   return (
     <div className="space-y-5">
@@ -81,18 +86,27 @@ function StaffProgress() {
             Learner progress
           </h1>
         </div>
-        <select
-          aria-label="Select learner"
-          value={learnerId}
-          onChange={(e) => setLearnerId(e.target.value)}
-          className="rounded-[12px] border border-line bg-card px-3.5 py-2 text-sm text-ink shadow-soft focus:border-primary focus:outline-none"
-        >
-          {learners.map((l) => (
-            <option key={l.id} value={l.id}>
-              {l.full_name}
-            </option>
-          ))}
-        </select>
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            aria-label="Select learner"
+            value={learnerId}
+            onChange={(e) => setLearnerId(e.target.value)}
+            className="rounded-[12px] border border-line bg-card px-3.5 py-2 text-sm text-ink shadow-soft focus:border-primary focus:outline-none"
+          >
+            {learners.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.full_name}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            onClick={loadSummary}
+            className="rounded-[12px] bg-primary px-3.5 py-2 text-xs font-semibold text-white shadow-soft hover:bg-primary-hover"
+          >
+            Refresh
+          </button>
+        </div>
       </div>
       <ErrorBox error={error} />
       {summary ? (
@@ -120,11 +134,20 @@ function LearnerProgress() {
   }, [load]);
   return (
     <div className="space-y-5">
-      <div>
-        <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Learner portal</div>
-        <h1 className="mt-1 text-[28px] font-semibold leading-tight tracking-tight text-ink sm:text-[32px]">
-          My progress
-        </h1>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Learner portal</div>
+          <h1 className="mt-1 text-[28px] font-semibold leading-tight tracking-tight text-ink sm:text-[32px]">
+            My progress
+          </h1>
+        </div>
+        <button
+          type="button"
+          onClick={load}
+          className="rounded-[12px] bg-primary px-3.5 py-2 text-xs font-semibold text-white shadow-soft hover:bg-primary-hover"
+        >
+          Refresh
+        </button>
       </div>
       <ErrorBox error={error} />
       {summary && <SummaryView s={summary} />}
@@ -832,12 +855,36 @@ function InstructorRatings() {
               </div>
             )}
 
-            {learnerRatings.length === 0 ? (
+            {learnerRatings.length === 0 && reports.length === 0 ? (
               <div className="rounded-[14px] border border-dashed border-line p-5 text-center text-xs text-ink-muted">
                 No progress reports submitted for this learner yet.
               </div>
             ) : (
               <div className="space-y-2.5">
+                {reports.map((r) => (
+                  <div key={`rep-${r.id}`} className="rounded-[14px] border border-line bg-cream/40 p-3.5 text-sm space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold text-ink">
+                        {r.lesson_date ? r.lesson_date : istDate(r.created_at)} · Learner Report
+                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold text-ink ${
+                            r.report_status === "submitted" ? "bg-mint" : "bg-butter"
+                          }`}
+                        >
+                          {r.report_status === "submitted" ? "Submitted" : "Draft"}
+                        </span>
+                        {r.overall_rating != null && (
+                          <span className="rounded-full bg-sky px-2.5 py-0.5 text-[11px] font-semibold text-ink">
+                            Overall: {r.overall_rating}/5
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    {r.instructor_remarks && <p className="text-xs text-ink-muted">{r.instructor_remarks}</p>}
+                  </div>
+                ))}
                 {learnerRatings.map((r) => (
                   <div key={r.id} className="rounded-[14px] border border-line bg-cream/40 p-3.5 text-sm space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
