@@ -186,7 +186,7 @@ export default function FleetPage() {
       )}
       {tab === "queue" && staff && <QueueView items={queue} onChanged={load} />}
       {tab === "absences" && staff && <AbsencesView onChanged={load} />}
-      {tab === "fines" && staff && <FinesView vehicles={vehicles} onChanged={load} />}
+      {tab === "fines" && staff && <FinesView vehicles={vehicles} queueCount={queue.length} onChanged={load} />}
     </div>
   );
 }
@@ -269,7 +269,7 @@ function VehiclePanel({ v, staff, onChanged, onClose }: { v: VehicleCard; staff:
     setError(null);
     try {
       await api(`/fleet/vehicles/${v.id}/${path}`, { method: path === "papers" ? "PUT" : "POST", body });
-      onChanged();
+      await onChanged();
       after?.();
       return true;
     } catch (e) {
@@ -410,20 +410,32 @@ function RestoreForm({ busy, onSubmit }: { busy: boolean; onSubmit: (note: strin
 
 function PapersForm({ v, busy, onSubmit }: { v: VehicleCard; busy: boolean; onSubmit: (b: object) => Promise<boolean> }) {
   const p = v.profile;
+  const [saved, setSaved] = useState(false);
   const [f, setF] = useState({
     fitness_expires_on: p?.fitness_expires_on ?? "",
     puc_expires_on: p?.puc_expires_on ?? "",
     service_due_on: p?.service_due_on ?? "",
     service_due_km: p ? String(p.service_due_km) : "",
   });
+  useEffect(() => {
+    setF({
+      fitness_expires_on: p?.fitness_expires_on ?? "",
+      puc_expires_on: p?.puc_expires_on ?? "",
+      service_due_on: p?.service_due_on ?? "",
+      service_due_km: p ? String(p.service_due_km) : "",
+    });
+  }, [p?.fitness_expires_on, p?.puc_expires_on, p?.service_due_on, p?.service_due_km]);
   return (
     <details className="rounded-[16px] border border-line p-4" open={!p}>
       <summary className={`${label} cursor-pointer`}>Papers &amp; service plan</summary>
       <form
         className="mt-3 grid grid-cols-2 gap-3"
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
-          onSubmit({ ...f, service_due_km: Number(f.service_due_km) });
+          setSaved(false);
+          if (await onSubmit({ ...f, service_due_km: Number(f.service_due_km) })) {
+            setSaved(true);
+          }
         }}
       >
         <label className="col-span-2 text-xs text-ink-muted">
@@ -445,10 +457,11 @@ function PapersForm({ v, busy, onSubmit }: { v: VehicleCard; busy: boolean; onSu
           <span className={label}>Service due at km</span>
           <input type="number" min={1} required value={f.service_due_km} onChange={(e) => setF({ ...f, service_due_km: e.target.value })} className={input} />
         </label>
-        <div className="col-span-2">
+        <div className="col-span-2 flex items-center gap-3">
           <button disabled={busy} className={primaryBtn}>
             Save papers
           </button>
+          {saved && <span className="text-xs font-medium text-ink-muted">Papers updated.</span>}
         </div>
       </form>
     </details>
@@ -456,15 +469,30 @@ function PapersForm({ v, busy, onSubmit }: { v: VehicleCard; busy: boolean; onSu
 }
 
 function ServiceForm({ v, busy, onSubmit }: { v: VehicleCard; busy: boolean; onSubmit: (b: object) => Promise<boolean> }) {
+  const [open, setOpen] = useState(false);
+  const [saved, setSaved] = useState(false);
   const [f, setF] = useState({ serviced_on: istToday(), odometer_km: String(v.profile!.odometer_km), next_due_on: "", next_due_km: "" });
+  useEffect(() => {
+    setF((cur) => ({ ...cur, odometer_km: String(v.profile!.odometer_km) }));
+  }, [v.profile?.odometer_km]);
   return (
-    <details className="rounded-[16px] border border-line p-4">
+    <details
+      className="rounded-[16px] border border-line p-4"
+      open={open}
+      onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}
+    >
       <summary className={`${label} cursor-pointer`}>Record a service</summary>
       <form
         className="mt-3 grid grid-cols-2 gap-3"
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
-          onSubmit({ ...f, odometer_km: Number(f.odometer_km), next_due_km: Number(f.next_due_km) });
+          setSaved(false);
+          const ok = await onSubmit({ ...f, odometer_km: Number(f.odometer_km), next_due_km: Number(f.next_due_km) });
+          if (ok) {
+            setSaved(true);
+            setF((cur) => ({ ...cur, next_due_on: "", next_due_km: "" }));
+            setOpen(false);
+          }
         }}
       >
         <label className="block">
@@ -483,10 +511,11 @@ function ServiceForm({ v, busy, onSubmit }: { v: VehicleCard; busy: boolean; onS
           <span className={label}>Next due at km</span>
           <input type="number" required value={f.next_due_km} onChange={(e) => setF({ ...f, next_due_km: e.target.value })} className={input} />
         </label>
-        <div className="col-span-2">
+        <div className="col-span-2 flex items-center gap-3">
           <button disabled={busy} className={quietBtn}>
             Save service
           </button>
+          {saved && <span className="text-xs font-medium text-ink-muted">Service recorded.</span>}
         </div>
       </form>
     </details>
@@ -726,14 +755,14 @@ function AbsencesView({ onChanged }: { onChanged: () => void }) {
 // =========================================================================================
 // Fines
 // =========================================================================================
-function FinesView({ vehicles, onChanged }: { vehicles: VehicleCard[]; onChanged: () => void }) {
+function FinesView({ vehicles, queueCount, onChanged }: { vehicles: VehicleCard[]; queueCount: number; onChanged: () => void }) {
   const [fines, setFines] = useState<Fine[]>([]);
   const [f, setF] = useState({ vehicle_id: "", day: istToday(), time: "10:00", amount: "500", offence: "", challan: "" });
   const [error, setError] = useState<unknown>(null);
   const load = useCallback(() => api<Fine[]>("/fleet/fines").then(setFines).catch(setError), []);
   useEffect(() => {
     load();
-  }, [load]);
+  }, [load, queueCount]);
   const vehicleId = f.vehicle_id || vehicles[0]?.id || "";
 
   async function submit(e: React.FormEvent) {
@@ -816,6 +845,10 @@ function FinesView({ vehicles, onChanged }: { vehicles: VehicleCard[]; onChanged
                     <span className="rounded-full bg-mint px-2.5 py-0.5 font-semibold text-ink">
                       {x.instructor_name}
                       {x.learner_name ? ` + ${x.learner_name}` : ""}
+                    </span>
+                  ) : x.queue_status === "resolved" ? (
+                    <span className="rounded-full bg-mint px-2.5 py-0.5 font-semibold text-ink">
+                      Resolved{x.queue_resolution ? `: ${x.queue_resolution}` : ""}
                     </span>
                   ) : (
                     <span className="rounded-full bg-rose px-2.5 py-0.5 font-semibold text-ink">No lesson · office to trace</span>

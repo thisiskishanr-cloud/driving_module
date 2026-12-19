@@ -563,18 +563,16 @@ function InstructorRatings() {
       setLearnerReadiness(null);
       return;
     }
-    try {
-      const [rows, repRows, ready] = await Promise.all([
-        api<SkillRating[]>("/progress/ratings", { query: { learner_id: lid } }),
-        api<LearnerReport[]>(`/progress/learners/${lid}/reports`),
-        api<Readiness>(`/progress/instructor/learners/${lid}/readiness`),
-      ]);
-      setLearnerRatings(rows);
-      setReports(repRows);
-      setLearnerReadiness(ready);
-    } catch (e) {
-      setError(e);
-    }
+    const [ratingsRes, reportsRes, readinessRes] = await Promise.allSettled([
+      api<SkillRating[]>("/progress/ratings", { query: { learner_id: lid } }),
+      api<LearnerReport[]>(`/progress/learners/${lid}/reports`),
+      api<Readiness>(`/progress/instructor/learners/${lid}/readiness`),
+    ]);
+    if (ratingsRes.status === "fulfilled") setLearnerRatings(ratingsRes.value);
+    else setError(ratingsRes.reason);
+    if (reportsRes.status === "fulfilled") setReports(reportsRes.value);
+    else setError(reportsRes.reason);
+    if (readinessRes.status === "fulfilled") setLearnerReadiness(readinessRes.value);
   }, []);
 
   useEffect(() => {
@@ -689,19 +687,22 @@ function InstructorRatings() {
         learning_progress: learningProgress || null,
         instructor_remarks: instructorRemarks || null,
       };
+      let savedReport: LearnerReport;
       if (editingReportId) {
-        await api<LearnerReport>(`/progress/reports/${editingReportId}`, {
+        savedReport = await api<LearnerReport>(`/progress/reports/${editingReportId}`, {
           method: "PATCH",
           body: payload,
         });
         if (targetStatus === "submitted") {
-          await api<LearnerReport>(`/progress/reports/${editingReportId}/submit`, { method: "POST" });
+          savedReport = await api<LearnerReport>(`/progress/reports/${editingReportId}/submit`, { method: "POST" });
         }
+        setReports((prev) => prev.map((r) => (r.id === savedReport.id ? savedReport : r)));
       } else {
-        await api<LearnerReport>("/progress/reports", {
+        savedReport = await api<LearnerReport>("/progress/reports", {
           method: "POST",
           body: { learner_id: learnerId, ...payload, report_status: targetStatus },
         });
+        setReports((prev) => [savedReport, ...prev.filter((r) => r.id !== savedReport.id)]);
       }
       setShowReportForm(false);
       resetReportForm();

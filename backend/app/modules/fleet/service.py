@@ -233,7 +233,7 @@ def record_service(ctx: Context, vehicle_id: uuid.UUID, data) -> VehicleFleetPro
     p.service_due_on = data.next_due_on
     p.service_due_km = data.next_due_km
     ctx.db.flush()
-    _resolve_stale_due_items(ctx, _vehicle(ctx, vehicle_id), p)
+    _resolve_stale_due_items(ctx, _vehicle(ctx, vehicle_id), p, service_recorded=True)
     return p
 
 
@@ -242,7 +242,9 @@ def _due_dates(v: Vehicle, p: VehicleFleetProfile) -> dict[str, date]:
             "service": p.service_due_on}
 
 
-def _resolve_stale_due_items(ctx: Context, v: Vehicle, p: VehicleFleetProfile) -> None:
+def _resolve_stale_due_items(
+    ctx: Context, v: Vehicle, p: VehicleFleetProfile, *, service_recorded: bool = False
+) -> None:
     """A renewed paper or a done service makes its open alerts moot."""
     current = _due_dates(v, p)
     items = ctx.db.scalars(select(OfficeQueueItem).where(
@@ -250,7 +252,9 @@ def _resolve_stale_due_items(ctx: Context, v: Vehicle, p: VehicleFleetProfile) -
         OfficeQueueItem.kind.in_(("paper_due", "service_due")))).all()
     for item in items:
         what = item.dedupe_key.split(":")[2]
-        if what == "km":
+        if service_recorded and item.kind == "service_due":
+            _close(ctx, item, "Service recorded.")
+        elif what == "km":
             if p.service_due_km != int(item.dedupe_key.split(":")[3]):
                 _close(ctx, item, "Service recorded.")
         elif current.get(what) != item.due_on:
@@ -681,6 +685,10 @@ def list_fines(ctx: Context, *, vehicle_id: uuid.UUID | None = None) -> list[Fin
     if vehicle_id:
         q = q.where(Fine.vehicle_id == vehicle_id)
     return list(ctx.db.scalars(q.order_by(Fine.occurred_at.desc())).all())
+
+
+def fine_queue_item(ctx: Context, fine_id: uuid.UUID) -> OfficeQueueItem | None:
+    return ctx.db.scalar(select(OfficeQueueItem).where(OfficeQueueItem.fine_id == fine_id))
 
 
 # =========================================================================================

@@ -161,12 +161,15 @@ def absence_affected(absence_id: uuid.UUID, ctx: Context = Depends(get_ctx)):
 def _fine_out(ctx: Context, f) -> FineOut:
     lesson = ctx.db.get(Lesson, f.lesson_id) if f.lesson_id else None
     learner = ctx.db.get(Learner, f.learner_id) if f.learner_id else None
+    q_item = service.fine_queue_item(ctx, f.id) if f.status == "unattributed" else None
     return FineOut(id=f.id, vehicle_id=f.vehicle_id,
                    vehicle_registration=lessons.get_vehicle(ctx, f.vehicle_id).registration_number,
                    occurred_at=f.occurred_at, occurred_at_local=ist_iso(f.occurred_at), amount_paise=f.amount_paise,
                    offence=f.offence, challan_number=f.challan_number, status=f.status, lesson_id=f.lesson_id,
                    instructor_name=lesson.instructor.full_name if lesson else None,
-                   learner_name=learner.full_name if learner else None)
+                   learner_name=learner.full_name if learner else None,
+                   queue_status=q_item.status if q_item else None,
+                   queue_resolution=q_item.resolution if q_item else None)
 
 
 @router.post("/fines", response_model=FineOut, status_code=status.HTTP_201_CREATED)

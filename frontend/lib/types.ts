@@ -608,6 +608,8 @@ export interface Fine {
   lesson_id: string | null;
   instructor_name: string | null;
   learner_name: string | null;
+  queue_status?: string | null;
+  queue_resolution?: string | null;
 }
 
 export type QueueKind =

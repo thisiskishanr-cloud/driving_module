@@ -164,6 +164,8 @@ class FineOut(OutSchema):
     lesson_id: uuid.UUID | None
     instructor_name: str | None
     learner_name: str | None
+    queue_status: str | None = None
+    queue_resolution: str | None = None
 
 
 class QueueItemOut(OutSchema):
