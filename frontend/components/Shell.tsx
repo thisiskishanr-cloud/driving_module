@@ -13,6 +13,8 @@ const NAV = [
   { href: "/enquiries", label: "Enquiries", show: (role: string) => role === "owner" || role === "office" },
   { href: "/licence", label: "Licence", show: (role: string) => role !== "instructor" },
   { href: "/progress", label: "Progress", show: () => true },
+  { href: "/money", label: "Money", show: (role: string) => role !== "instructor" },
+  { href: "/dashboard", label: "Dashboard", show: (role: string) => role === "owner" },
 ];
 
 const ROLE_CHIP: Record<Role, string> = {

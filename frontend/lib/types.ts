@@ -356,3 +356,118 @@ export interface RateableLesson {
   starts_at: string;
   rated: boolean;
 }
+
+// ---------- 2C Money & Dashboard ----------
+
+export type PaymentMethod = "cash" | "card" | "upi";
+
+export interface BillLine {
+  kind: "school_fee" | "govt_fee" | "extra_lesson" | "refresher_lesson";
+  description: string;
+  lesson_id: string | null;
+  is_govt_fee: boolean;
+  total_paise: number;
+  base_paise: number;
+  gst_paise: number;
+  cgst_paise: number;
+  sgst_paise: number;
+  total_display: string;
+}
+
+export interface LedgerEntry {
+  id: string;
+  enrollment_id: string;
+  learner_id: string;
+  entry_type: "payment" | "refund";
+  amount_paise: number;
+  method: PaymentMethod;
+  idempotency_key: string;
+  reference: string | null;
+  parent_entry_id: string | null;
+  approved_by_id: string | null;
+  refund_reason: string | null;
+  recorded_at: string;
+  amount_display: string;
+}
+
+export interface PaymentResult {
+  entry: LedgerEntry;
+  duplicate: boolean;
+}
+
+export interface TestOverride {
+  id: string;
+  enrollment_id: string;
+  approved_by_id: string;
+  reason: string;
+  created_at: string;
+}
+
+export interface EnrollmentBill {
+  enrollment_id: string;
+  learner_id: string;
+  learner_name: string;
+  course_name: string;
+  course_code: string;
+  lines: BillLine[];
+  school_fee_total_paise: number;
+  govt_fee_total_paise: number;
+  gst_total_paise: number;
+  bill_total_paise: number;
+  paid_total_paise: number;
+  refunded_total_paise: number;
+  net_paid_paise: number;
+  balance_due_paise: number;
+  max_prorated_refund_paise: number;
+  ledger: LedgerEntry[];
+  test_override: TestOverride | null;
+  bill_total_display: string;
+  net_paid_display: string;
+  balance_due_display: string;
+}
+
+export interface TestRelease {
+  enrollment_id: string;
+  released: boolean;
+  balance_due_paise: number;
+  override: TestOverride | null;
+}
+
+export interface InstructorPayRow {
+  instructor_id: string;
+  instructor_name: string;
+  rate_per_lesson_paise: number;
+  include_late_cancel: boolean;
+  include_no_show: boolean;
+  payable_lesson_count: number;
+  total_pay_paise: number;
+  lesson_ids: string[];
+  total_pay_display: string;
+}
+
+export interface DashboardCourseIncome {
+  course_id: string;
+  course_name: string;
+  revenue_paise: number;
+  gst_paise: number;
+  net_revenue_paise: number;
+  revenue_display: string;
+}
+
+export interface OwnerDashboard {
+  period: "today" | "week" | "month";
+  period_start_ist: string;
+  period_end_ist: string;
+  income_by_course: DashboardCourseIncome[];
+  total_revenue_paise: number;
+  govt_fee_excluded_paise: number;
+  balance_due_total_paise: number;
+  extra_lesson_income_paise: number;
+  instructor_pay_due_paise: number;
+  first_attempt_passed: number;
+  first_attempt_total: number;
+  first_attempt_pass_rate_percent: number;
+  enquiries_converted: number;
+  enquiries_total: number;
+  enquiry_conversion_rate_percent: number;
+}
