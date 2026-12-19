@@ -86,7 +86,9 @@ export interface Lesson {
   learner: { id: string; name: string };
   course: { id: string; name: string };
   instructor: { id: string; name: string; gender: string };
-  vehicle: { id: string; registration_number: string; vehicle_type: string };
+  /** null for theory and simulator lessons */
+  vehicle: { id: string; registration_number: string; vehicle_type: string } | null;
+  lesson_type: LessonType;
   starts_at: string;
   ends_at: string;
   block_start: string;
@@ -180,4 +182,177 @@ export interface EnquiryConvertResult {
   created_learner: boolean;
   created_enrollment: boolean;
   documents: LearnerDocument[];
+}
+
+export type LessonType = "on_road" | "theory" | "simulator" | "driving_test";
+
+export const LESSON_TYPE_LABEL: Record<LessonType, string> = {
+  on_road: "On-road",
+  theory: "Theory",
+  simulator: "Simulator",
+  driving_test: "RTO test",
+};
+
+// ---- licence ---------------------------------------------------------------------------
+export type CaseStatus = "ll_applied" | "ll_issued" | "test_booked" | "awaiting_verification" | "failed" | "passed";
+export type BoardColumn = "ll_applied" | "waiting_30_days" | "test_booked" | "passed" | "failed";
+
+export interface ExpiryBadge {
+  ll_expiry_date: string;
+  days_left: number;
+  level: "ok" | "warning" | "critical" | "expired";
+}
+
+export interface TestAttempt {
+  id: string;
+  attempt_no: number;
+  lesson_id: string;
+  vehicle_id: string;
+  vehicle_registration: string | null;
+  test_date: string;
+  starts_at: string;
+  result: "pending" | "pass" | "fail" | "absent";
+  document_reference: string | null;
+  result_notes: string | null;
+  recorded_by: string | null;
+  recorded_at: string | null;
+  verified_by: string | null;
+  verified_at: string | null;
+  learner_reported_result: "pass" | "fail" | null;
+  learner_reported_at: string | null;
+  cancelled_at: string | null;
+  cancellation_reason: string | null;
+  counts_as_pass: boolean;
+}
+
+export interface ExtraLessonSuggestion {
+  id: string;
+  attempt_id: string;
+  suggested_lessons: number;
+  focus_skills: string[];
+  retest_not_before: string;
+  reason: string;
+}
+
+export interface LicenceCase {
+  id: string;
+  learner_id: string;
+  learner_name: string;
+  enrollment_id: string;
+  course_name: string;
+  vehicle_class: string;
+  status: CaseStatus;
+  column: BoardColumn;
+  applied_on: string;
+  application_number: string | null;
+  ll_number: string | null;
+  ll_issue_date: string | null;
+  earliest_test_date: string | null;
+  ll_expiry_date: string | null;
+  test_window_open: boolean;
+  retest_not_before: string | null;
+  dl_number: string | null;
+  passed_on: string | null;
+  expiry_badge: ExpiryBadge | null;
+  attempts: TestAttempt[];
+  suggestions: ExtraLessonSuggestion[];
+  readiness: Readiness | null;
+}
+
+// ---- progress --------------------------------------------------------------------------
+export const SKILLS = ["clutch", "brake", "steering", "hill_start", "parking", "road_awareness"] as const;
+export type Skill = (typeof SKILLS)[number];
+export const SKILL_LABEL: Record<Skill, string> = {
+  clutch: "Clutch",
+  brake: "Braking",
+  steering: "Steering",
+  hill_start: "Hill start",
+  parking: "Parking",
+  road_awareness: "Road awareness",
+};
+
+export interface SkillRating extends Partial<Record<Skill, number | null>> {
+  id: string;
+  lesson_id: string;
+  learner_id: string;
+  instructor_id: string;
+  instructor_name: string;
+  vehicle_type: string;
+  lesson_starts_at: string;
+  comment: string | null;
+}
+
+export interface Readiness {
+  formula_version: string;
+  formula: string;
+  vehicle_type: string;
+  weights: { skills: number; practice: number };
+  skills: {
+    skill: Skill;
+    ratings_used: { lesson_id: string; score: number }[];
+    mean: number | null;
+    normalised: number;
+    meets_minimum: boolean;
+  }[];
+  skill_component: number;
+  practice: {
+    attempts_used: { attempt_id: string; finished_at: string; score_percent: number }[];
+    best_recent_score: number | null;
+    component: number;
+  };
+  exact_score: string;
+  score: number;
+  gates: { gate: string; rule: string; value: unknown; passed: boolean }[];
+  ready_for_test: boolean;
+  rated_lessons: number;
+  inputs_hash: string;
+}
+
+export interface AttemptSummary {
+  id: string;
+  status: "in_progress" | "submitted" | "expired";
+  started_at: string;
+  finished_at: string | null;
+  total_questions: number;
+  correct_count: number | null;
+  score_percent: number | null;
+}
+
+export interface ProgressSummary {
+  learner_id: string;
+  learner_name: string;
+  vehicle_type: string;
+  ratings: SkillRating[];
+  attempts: AttemptSummary[];
+  readiness: Readiness;
+}
+
+export interface AttemptQuestion {
+  id: string;
+  code: string;
+  category: string;
+  prompt: string;
+  options: string[];
+  chosen_index: number | null;
+  correct_index: number | null;
+  explanation: string | null;
+  is_correct: boolean | null;
+}
+
+export interface PracticeAttempt extends AttemptSummary {
+  learner_id: string;
+  deadline_at: string;
+  server_now: string;
+  seconds_left: number;
+  questions: AttemptQuestion[];
+}
+
+export interface RateableLesson {
+  lesson_id: string;
+  learner_id: string;
+  learner_name: string;
+  lesson_type: LessonType;
+  vehicle_type: string;
+  starts_at: string;
+  rated: boolean;
 }

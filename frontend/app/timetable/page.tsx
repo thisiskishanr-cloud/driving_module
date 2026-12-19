@@ -5,7 +5,7 @@ import { ErrorBox } from "@/components/ErrorBox";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { humanDuration, istDate, istMinutes, istTime, istToday, shiftDate } from "@/lib/time";
-import type { Instructor, Lesson } from "@/lib/types";
+import { LESSON_TYPE_LABEL, type Instructor, type Lesson } from "@/lib/types";
 
 const OPEN = 6 * 60;
 const CLOSE = 20 * 60;
@@ -246,6 +246,7 @@ export default function TimetablePage() {
 function Legend() {
   const items: { label: string; cls: string }[] = [
     { label: "Scheduled", cls: "bg-sky border-ink/15" },
+    { label: "Theory / simulator", cls: "bg-lavender border-ink/15" },
     { label: "Completed", cls: "bg-mint border-ink/15" },
     { label: "Extra", cls: "bg-peach border-ink/15" },
     { label: "No-show", cls: "bg-rose border-ink/15" },
@@ -271,7 +272,11 @@ function LessonBlock({ lesson, active, onClick }: { lesson: Lesson; active: bool
   const s = istMinutes(lesson.starts_at);
   const e = istMinutes(lesson.ends_at);
   const blockStyle =
-    lesson.status === "scheduled" && lesson.is_extra ? "bg-peach text-ink border-ink/15" : STATUS_STYLE[lesson.status];
+    lesson.status === "scheduled" && lesson.is_extra
+      ? "bg-peach text-ink border-ink/15"
+      : lesson.status === "scheduled" && lesson.lesson_type !== "on_road"
+        ? "bg-lavender text-ink border-ink/15"
+        : STATUS_STYLE[lesson.status];
   return (
     <>
       {lesson.status !== "cancelled" && bs < s && (
@@ -298,7 +303,8 @@ function LessonBlock({ lesson, active, onClick }: { lesson: Lesson; active: bool
           {istTime(lesson.starts_at)} {lesson.learner.name}
         </div>
         <div className="truncate text-[11px] text-ink-muted">
-          {lesson.vehicle.registration_number}
+          {lesson.vehicle?.registration_number ?? LESSON_TYPE_LABEL[lesson.lesson_type]}
+          {lesson.vehicle && lesson.lesson_type !== "on_road" && ` · ${LESSON_TYPE_LABEL[lesson.lesson_type]}`}
           {lesson.pickup && " · pickup"}
           {lesson.is_extra && " · extra"}
         </div>
@@ -353,8 +359,10 @@ function LessonPanel({ lesson, onChanged, onClose }: { lesson: Lesson; onChanged
         </dd>
         <dt className="font-medium text-ink-muted">Instructor</dt>
         <dd className="text-ink">{lesson.instructor.name}</dd>
+        <dt className="font-medium text-ink-muted">Type</dt>
+        <dd className="text-ink">{LESSON_TYPE_LABEL[lesson.lesson_type]}</dd>
         <dt className="font-medium text-ink-muted">Vehicle</dt>
-        <dd className="text-ink">{lesson.vehicle.registration_number}</dd>
+        <dd className="text-ink">{lesson.vehicle?.registration_number ?? "—"}</dd>
         {lesson.pickup && (
           <>
             <dt className="font-medium text-ink-muted">Pickup</dt>

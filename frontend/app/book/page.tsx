@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ErrorBox } from "@/components/ErrorBox";
 import { api } from "@/lib/api";
 import { istDate, istTime, istToday } from "@/lib/time";
-import type { Availability, Enrollment, Instructor, Lesson, Vehicle } from "@/lib/types";
+import { LESSON_TYPE_LABEL, type Availability, type Enrollment, type Instructor, type Lesson, type Vehicle } from "@/lib/types";
 
 const TIMES = Array.from({ length: (20 - 6) * 4 }, (_, i) => {
   const m = 6 * 60 + i * 15;
@@ -24,6 +24,8 @@ export default function BookPage() {
   const [instructorId, setInstructorId] = useState("");
   const [vehicleId, setVehicleId] = useState("");
   const [pickup, setPickup] = useState(false);
+  const [lessonType, setLessonType] = useState<"on_road" | "theory" | "simulator">("on_road");
+  const onRoad = lessonType === "on_road";
   const [address, setAddress] = useState("");
 
   const [availability, setAvailability] = useState<Availability | null>(null);
@@ -88,9 +90,10 @@ export default function BookPage() {
           enrollment_id: enrollmentId,
           starts_at: `${day}T${time}:00+05:30`,
           instructor_id: instructorId || null,
-          vehicle_id: vehicleId || null,
-          pickup,
-          pickup_address: pickup ? address : null,
+          vehicle_id: onRoad ? vehicleId || null : null,
+          pickup: onRoad && pickup,
+          pickup_address: onRoad && pickup ? address : null,
+          lesson_type: lessonType,
         },
       });
       setBooked(lesson);
@@ -151,6 +154,19 @@ export default function BookPage() {
             )}
           </label>
 
+          <label className="block">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Lesson type</span>
+            <select
+              value={lessonType}
+              onChange={(e) => setLessonType(e.target.value as typeof lessonType)}
+              className="mt-1.5 w-full rounded-[12px] border border-line bg-cream/40 px-3.5 py-2.5 text-sm text-ink focus:border-primary focus:bg-card focus:outline-none"
+            >
+              <option value="on_road">On-road (needs a valid learner&apos;s licence)</option>
+              <option value="theory">Theory class (no vehicle)</option>
+              <option value="simulator">Simulator (no vehicle)</option>
+            </select>
+          </label>
+
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <label className="block">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Date</span>
@@ -192,9 +208,10 @@ export default function BookPage() {
             <label className="block">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Vehicle</span>
               <select
-                value={vehicleId}
+                value={onRoad ? vehicleId : ""}
+                disabled={!onRoad}
                 onChange={(e) => setVehicleId(e.target.value)}
-                className="mt-1.5 w-full rounded-[12px] border border-line bg-cream/40 px-3.5 py-2.5 text-sm text-ink focus:border-primary focus:bg-card focus:outline-none"
+                className="mt-1.5 w-full rounded-[12px] border border-line bg-cream/40 px-3.5 py-2.5 text-sm text-ink focus:border-primary focus:bg-card focus:outline-none disabled:opacity-50"
               >
                 <option value="">Auto-assign</option>
                 {vehicleChoices.map((v) => (
@@ -207,17 +224,18 @@ export default function BookPage() {
           </div>
 
           <div className="rounded-[12px] bg-cream/60 p-3.5">
-            <label className="flex items-center gap-2.5 text-sm font-medium text-ink">
+            <label className={`flex items-center gap-2.5 text-sm font-medium text-ink ${onRoad ? "" : "opacity-50"}`}>
               <input
                 type="checkbox"
-                checked={pickup}
+                checked={onRoad && pickup}
+                disabled={!onRoad}
                 onChange={(e) => setPickup(e.target.checked)}
                 className="h-4 w-4 accent-primary"
               />
               <span>Pickup from home</span>
               <span className="text-xs font-normal text-ink-muted">(blocks 30 min travel before &amp; after)</span>
             </label>
-            {pickup && (
+            {onRoad && pickup && (
               <input
                 placeholder="Pickup address"
                 value={address}
@@ -254,7 +272,7 @@ export default function BookPage() {
                 {booked.learner.name} · {istDate(booked.starts_at)} {istTime(booked.starts_at)}–{istTime(booked.ends_at)} IST
               </div>
               <div className="text-xs text-ink-muted">
-                {booked.instructor.name} · {booked.vehicle.registration_number} · {booked.price_display}
+                {booked.instructor.name} · {booked.vehicle?.registration_number ?? LESSON_TYPE_LABEL[booked.lesson_type]} · {booked.price_display}
                 {booked.is_extra && (
                   <span className="ml-2 rounded-full bg-peach px-2 py-0.5 text-[11px] font-semibold text-ink">
                     Extra lesson
