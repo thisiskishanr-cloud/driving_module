@@ -1,0 +1,17 @@
+@import "tailwindcss";
+
+@theme {
+  --color-brand-50: #eef6ff;
+  --color-brand-100: #d9eaff;
+  --color-brand-500: #2563eb;
+  --color-brand-600: #1d4ed8;
+  --color-brand-700: #1e40af;
+}
+
+body {
+  @apply bg-slate-50 text-slate-900 antialiased;
+}
+
+.buffer-stripes {
+  background-image: repeating-linear-gradient(45deg, rgb(148 163 184 / 0.25) 0 6px, transparent 6px 12px);
+}

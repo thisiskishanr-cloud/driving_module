@@ -1,0 +1,197 @@
+"""Idempotent demo seed.
+
+Everything is created THROUGH THE SERVICE LAYER, so seed data obeys exactly the same rules
+as user input (no rule bypass). Historical lessons are booked and completed with a
+back-dated FixedClock. Natural keys make re-runs no-ops:
+  branch code, user email, course code, vehicle registration, instructor licence number,
+  learner phone; lessons are seeded only for learners that have none yet.
+"""
+from __future__ import annotations
+
+import logging
+from datetime import date, time, timedelta
+
+from sqlalchemy import func, select
+
+from app.core import registry, users
+from app.core.context import Context
+from app.core.db import SessionLocal
+from app.core.models import Branch, User
+from app.core.money import rupees
+from app.core.principal import Role
+from app.core.timeutil import FixedClock, SystemClock, ist_date, ist_datetime
+from app.modules.courses import service as courses
+from app.modules.courses.models import Course, Enrollment
+from app.modules.courses.schemas import CourseCreate, EnrollmentCreate
+from app.modules.learners import service as learners
+from app.modules.learners.models import Learner
+from app.modules.learners.schemas import LearnerCreate
+from app.modules.lessons import service as lessons
+from app.modules.lessons.models import Instructor, Lesson, Vehicle
+from app.modules.lessons.schemas import BookLessonIn, InstructorCreate, VehicleCreate
+
+log = logging.getLogger("firstgear.seed")
+DEMO_PASSWORD = "FirstGear@123"
+
+COURSES = [
+    dict(code="TWO_WHEELER", name="Two-Wheeler", vehicle_type="two_wheeler", billing_mode="package",
+         lesson_count=10, lesson_minutes=30, package_price_paise=rupees(3500), extra_lesson_price_paise=rupees(450),
+         max_upcoming_bookings=4, max_lessons_per_day=2),
+    dict(code="CAR_LEARNER", name="Car Learner", vehicle_type="car", billing_mode="package",
+         lesson_count=20, lesson_minutes=45, package_price_paise=rupees(7500), extra_lesson_price_paise=rupees(450),
+         max_upcoming_bookings=4, max_lessons_per_day=1),
+    dict(code="CAR_LICENCE", name="Car + Licence", vehicle_type="car", billing_mode="package",
+         lesson_count=20, lesson_minutes=45, package_price_paise=rupees(10500), extra_lesson_price_paise=rupees(450),
+         includes_licence_test=True, max_upcoming_bookings=4, max_lessons_per_day=1),
+    dict(code="REFRESHER", name="Refresher", vehicle_type="car", billing_mode="per_lesson",
+         lesson_minutes=60, per_lesson_price_paise=rupees(700), extra_lesson_price_paise=rupees(700),
+         max_upcoming_bookings=3, max_lessons_per_day=1),
+]
+
+INSTRUCTORS = [  # (name, email, gender, teaches, shift, weekly_off)
+    ("Anita Menon", "anita@firstgear.in", "female", ["car", "two_wheeler"], (time(6), time(14)), None),
+    ("Rahul Nair", "rahul@firstgear.in", "male", ["car"], (time(6), time(14)), None),
+    ("Deepa Krishnan", "deepa@firstgear.in", "female", ["car", "two_wheeler"], (time(7), time(15)), None),
+    ("Joseph Mathew", "joseph@firstgear.in", "male", ["car", "two_wheeler"], (time(12), time(20)), 1),
+]
+
+VEHICLES = [  # (registration, make/model, type, dual_control, transmission)
+    ("KL 07 CA 1101", "Maruti Suzuki Dzire", "car", True, "manual"),
+    ("KL 07 CB 2202", "Hyundai Grand i10", "car", True, "manual"),
+    ("KL 07 CC 3303", "Maruti Suzuki Baleno", "car", True, "manual"),
+    ("KL 07 CD 4404", "Tata Tiago AMT", "car", True, "automatic"),
+    ("KL 07 SA 5505", "Honda Activa 6G", "two_wheeler", False, "automatic"),
+    ("KL 07 SB 6606", "TVS Jupiter", "two_wheeler", False, "automatic"),
+]
+
+LEARNERS = [  # (name, phone, email, gender, course code, requires_woman, prefers_woman)
+    ("Aisha Rahman", "+91 98470 11111", "aisha@learner.in", "female", "CAR_LEARNER", True, False),
+    ("Arjun Das", "+91 98470 22222", "arjun@learner.in", "male", "TWO_WHEELER", False, False),
+    ("Priya Varghese", "+91 98470 33333", "priya@learner.in", "female", "CAR_LICENCE", False, True),
+    ("Vikram Iyer", "+91 98470 44444", "vikram@learner.in", "male", "CAR_LEARNER", False, False),
+    ("Neha Thomas", "+91 98470 55555", "neha@learner.in", "female", "REFRESHER", False, False),
+    ("Kiran Joseph", "+91 98470 66666", "kiran@learner.in", "male", "TWO_WHEELER", False, False),
+]
+
+
+def _user(ctx: Context, email: str, name: str, role: Role) -> User:
+    existing = ctx.db.scalar(select(User).where(User.email == email))
+    return existing or users.create_user(ctx, email=email, full_name=name, password=DEMO_PASSWORD, role=role)
+
+
+def _book(db, branch_id, clock, enrollment: Enrollment, day: date, at: time, **kw) -> Lesson:
+    ctx = Context.system(db, branch_id, clock)
+    lesson, _ = lessons.book_lesson(ctx, BookLessonIn(enrollment_id=enrollment.id,
+                                                      starts_at=ist_datetime(day, at), **kw))
+    return lesson
+
+
+def _history(db, branch_id, enrollment: Enrollment, day: date, at: time, outcome: str) -> None:
+    """Book a past lesson with the clock set to the day before, then close it after it started."""
+    starts = ist_datetime(day, at)
+    lesson = _book(db, branch_id, FixedClock(starts - timedelta(days=1)), enrollment, day, at)
+    if outcome == "late_cancel":
+        lessons.cancel_lesson(Context.system(db, branch_id, FixedClock(starts - timedelta(hours=2))), lesson.id,
+                              "Learner unwell")
+        return
+    after = Context.system(db, branch_id, FixedClock(starts + timedelta(minutes=lesson.duration_minutes)))
+    if outcome == "no_show":
+        lessons.mark_no_show(after, lesson.id, "Learner did not turn up")
+    else:
+        lessons.complete_lesson(after, lesson.id, "Good progress")
+
+
+def run() -> None:
+    logging.basicConfig(level=logging.INFO)
+    registry.load_modules()
+    now = SystemClock().now()
+    today = ist_date(now)
+    with SessionLocal() as db:
+        branch = db.scalar(select(Branch).where(Branch.code == "KOCHI"))
+        if branch is None:
+            branch = Branch(code="KOCHI", name="FirstGear Kochi (Main)")
+            db.add(branch)
+            db.flush()
+        ctx = Context.system(db, branch.id)
+
+        _user(ctx, "owner@firstgear.in", "Lakshmi Pillai", Role.owner)
+        _user(ctx, "office@firstgear.in", "Sanjay Kumar", Role.office)
+
+        course_by_code = {}
+        for c in COURSES:
+            course = db.scalar(select(Course).where(Course.code == c["code"], Course.branch_id == branch.id))
+            course_by_code[c["code"]] = course or courses.create_course(ctx, CourseCreate(**c))
+
+        for i, (name, email, gender, teaches, (s, e), off) in enumerate(INSTRUCTORS):
+            licence = f"KL-INS-2019-{1001 + i}"
+            if db.scalar(select(Instructor).where(Instructor.licence_number == licence)) is None:
+                user = _user(ctx, email, name, Role.instructor)
+                lessons.create_instructor(ctx, InstructorCreate(
+                    full_name=name, phone=f"+91 94470 0000{i + 1}", gender=gender, licence_number=licence,
+                    licence_expires_on=today + timedelta(days=400 + 90 * i), teaches=teaches,
+                    shift_start=s, shift_end=e, weekly_off=off, user_id=user.id))
+
+        for i, (reg, model, vtype, dual, transmission) in enumerate(VEHICLES):
+            if db.scalar(select(Vehicle).where(Vehicle.registration_number == reg)) is None:
+                lessons.create_vehicle(ctx, VehicleCreate(
+                    registration_number=reg, make_model=model, vehicle_type=vtype, dual_control=dual,
+                    transmission=transmission, insurance_expires_on=today + timedelta(days=180 + 30 * i)))
+
+        enrollment_of: dict[str, Enrollment] = {}
+        for name, phone, email, gender, code, requires, prefers in LEARNERS:
+            learner = db.scalar(select(Learner).where(Learner.phone == phone))
+            if learner is None:
+                learner = learners.create_learner(ctx, LearnerCreate(
+                    full_name=name, phone=phone, email=email, gender=gender, address=f"{name.split()[0]}'s home, Kochi",
+                    requires_woman_instructor=requires, prefers_woman_instructor=prefers,
+                    login={"email": email, "password": DEMO_PASSWORD}))
+            course = course_by_code[code]
+            enrollment = db.scalar(select(Enrollment).where(Enrollment.learner_id == learner.id,
+                                                            Enrollment.course_id == course.id))
+            if enrollment is None:
+                enrollment = courses.enroll(Context.system(db, branch.id, FixedClock(now - timedelta(days=30))),
+                                            EnrollmentCreate(learner_id=learner.id, course_id=course.id))
+            enrollment_of[name] = enrollment
+
+        def has_lessons(name: str) -> bool:
+            return bool(db.scalar(select(func.count()).select_from(Lesson)
+                                  .where(Lesson.learner_id == enrollment_of[name].learner_id)))
+
+        # --- history (back-dated through the same service) --------------------------------
+        if not has_lessons("Vikram Iyer"):
+            # 18 completed + 1 no-show = 19 of 20 consumed; tomorrow's lesson is his last covered one,
+            # so any further booking is auto-flagged EXTRA_LESSON at ₹450.
+            for k in range(19):
+                _history(db, branch.id, enrollment_of["Vikram Iyer"], today - timedelta(days=26 - k), time(10, 0),
+                         "no_show" if k == 7 else "completed")
+        if not has_lessons("Kiran Joseph"):
+            for days_ago, outcome in ((6, "completed"), (4, "late_cancel"), (2, "completed")):
+                _history(db, branch.id, enrollment_of["Kiran Joseph"], today - timedelta(days=days_ago), time(13, 0),
+                         outcome)
+
+        # --- tomorrow: the busy 07:00 block and a normal day around it ---------------------
+        tomorrow = today + timedelta(days=1)
+        clock = SystemClock()
+        plan = [  # learner, time, extra kwargs. Order matters: it is how the office would book them.
+            ("Aisha Rahman", time(7, 0), {}),                   # requires a woman -> Anita/Deepa only
+            ("Priya Varghese", time(7, 0), {}),                 # prefers a woman  -> the other woman
+            ("Vikram Iyer", time(7, 0), {}),                    # last covered lesson; 07:00 now fully booked
+            ("Arjun Das", time(9, 0), {"pickup": True, "pickup_address": "Panampilly Nagar, Kochi"}),
+            ("Neha Thomas", time(10, 0), {}),                   # refresher, ₹700 per lesson
+            ("Kiran Joseph", time(16, 0), {}),
+            ("Priya Varghese", time(17, 0), {}),                # women off shift -> soft preference falls back
+        ]
+        fresh = {name: not db.scalar(select(func.count()).select_from(Lesson).where(
+                     Lesson.learner_id == enrollment_of[name].learner_id, Lesson.status == "scheduled",
+                     Lesson.starts_at > now)) for name in enrollment_of}
+        for name, at, kw in plan:
+            if fresh[name]:
+                day = tomorrow + timedelta(days=1) if (name, at) == ("Priya Varghese", time(17, 0)) else tomorrow
+                _book(db, branch.id, clock, enrollment_of[name], day, at, **kw)
+
+        db.commit()
+    log.info("seed complete (demo password for every account: %s)", DEMO_PASSWORD)
+
+
+if __name__ == "__main__":
+    run()
