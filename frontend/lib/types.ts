@@ -123,3 +123,61 @@ export interface Availability {
   blocked_reason: string | null;
   slots: Slot[];
 }
+
+export type EnquirySource = "call" | "walk_in" | "whatsapp";
+export type WomanPreference = "required" | "preferred" | "none";
+export type EnquiryStatus = "new" | "contacted" | "trial_booked" | "enrolled" | "lost";
+export type DocType = "id_proof" | "address_proof" | "photos";
+export type DocStatus = "pending" | "collected";
+
+export interface Enquiry {
+  id: string;
+  branch_id: string;
+  name: string;
+  phone: string;
+  source: EnquirySource;
+  course_id: string;
+  course: {
+    id: string;
+    code: string;
+    name: string;
+    vehicle_type: string;
+    lesson_minutes: number;
+  };
+  preferred_time: string | null;
+  pickup_needed: boolean;
+  pickup_address: string | null;
+  woman_instructor_preference: WomanPreference;
+  consent_to_message: boolean;
+  status: EnquiryStatus;
+  lost_reason: string | null;
+  notes: string | null;
+  gender: string | null;
+  email: string | null;
+  date_of_birth: string | null;
+  address: string | null;
+  learner_id: string | null;
+  enrollment_id: string | null;
+  trial_lesson_id: string | null;
+  converted_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface LearnerDocument {
+  id: string;
+  learner_id: string;
+  doc_type: DocType;
+  status: DocStatus;
+  collected_at: string | null;
+  notes: string | null;
+}
+
+export interface EnquiryConvertResult {
+  enquiry: Enquiry;
+  learner_id: string;
+  enrollment_id: string;
+  created_learner: boolean;
+  created_enrollment: boolean;
+  documents: LearnerDocument[];
+}

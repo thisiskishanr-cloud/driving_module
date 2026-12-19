@@ -9,6 +9,7 @@ const NAV = [
   { href: "/timetable", label: "Timetable", show: () => true },
   { href: "/book", label: "Book lesson", show: (role: string) => role !== "instructor" },
   { href: "/learners", label: "Learners", show: (role: string) => role !== "learner" },
+  { href: "/enquiries", label: "Enquiries", show: (role: string) => role === "owner" || role === "office" },
 ];
 
 export function Shell({ children }: { children: React.ReactNode }) {
