@@ -515,6 +515,7 @@ function InstructorRatings() {
   const [learnerId, setLearnerId] = useState(params.get("learner") ?? "");
   const [lessons, setLessons] = useState<RateableLesson[]>([]);
   const [learnerRatings, setLearnerRatings] = useState<SkillRating[]>([]);
+  const [learnerReadiness, setLearnerReadiness] = useState<Readiness | null>(null);
   const [selected, setSelected] = useState<RateableLesson | null>(null);
   const [scores, setScores] = useState<Partial<Record<Skill, number>>>({});
   const [comment, setComment] = useState("");
@@ -559,15 +560,18 @@ function InstructorRatings() {
     if (!lid) {
       setLearnerRatings([]);
       setReports([]);
+      setLearnerReadiness(null);
       return;
     }
     try {
-      const [rows, repRows] = await Promise.all([
+      const [rows, repRows, ready] = await Promise.all([
         api<SkillRating[]>("/progress/ratings", { query: { learner_id: lid } }),
         api<LearnerReport[]>(`/progress/learners/${lid}/reports`),
+        api<Readiness>(`/progress/instructor/learners/${lid}/readiness`),
       ]);
       setLearnerRatings(rows);
       setReports(repRows);
+      setLearnerReadiness(ready);
     } catch (e) {
       setError(e);
     }
@@ -742,6 +746,42 @@ function InstructorRatings() {
       </div>
 
       <ErrorBox error={error} />
+
+      {learnerReadiness && (
+        <section className="rounded-[20px] bg-card p-5 shadow-soft">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                Readiness score ({learnerReadiness.vehicle_type.replace("_", "-")})
+              </div>
+              <div className="mt-1 flex items-baseline gap-2.5">
+                <span className="text-3xl font-bold text-ink">{learnerReadiness.score}/100</span>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                    learnerReadiness.ready_for_test ? "bg-mint text-ink" : "bg-butter text-ink"
+                  }`}
+                >
+                  {learnerReadiness.ready_for_test ? "Ready for test" : "In progress"}
+                </span>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {learnerReadiness.skills.map((sk) => (
+                <span
+                  key={sk.skill}
+                  className={`rounded-full border px-2.5 py-1 text-xs font-medium ${
+                    sk.meets_minimum
+                      ? "border-emerald-200 bg-mint/50 text-ink"
+                      : "border-line bg-cream text-ink-muted"
+                  }`}
+                >
+                  {SKILL_LABEL[sk.skill]}: <strong>{sk.mean !== null ? `${sk.mean}/5` : "—"}</strong>
+                </span>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
 
       <div className="grid gap-5 lg:grid-cols-[1fr_390px]">
         <div className="space-y-5">

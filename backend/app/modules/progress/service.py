@@ -263,19 +263,85 @@ def learner_vehicle_type(ctx: Context, learner_id: uuid.UUID) -> str:
     return active[0].course.vehicle_type if active else "car"
 
 
+_REPORT_LEVEL_SCORE = {
+    "needs_improvement": 2,
+    "average": 3,
+    "good": 4,
+    "excellent": 5,
+}
+_AWARENESS_REPORT_KEYS = (
+    "road_positioning",
+    "turning_and_junctions",
+    "reversing",
+    "mirror_usage",
+    "traffic_awareness",
+    "road_safety",
+)
+
+
+def _report_to_rating_input(report: LearnerReport, vehicle_type: str) -> rules.RatingInput | None:
+    sa = report.skill_assessments or {}
+    mapped: dict[str, int | None] = {
+        "clutch": None if vehicle_type == "two_wheeler" else _REPORT_LEVEL_SCORE.get(sa.get("gear_and_clutch_control", "")),
+        "brake": _REPORT_LEVEL_SCORE.get(sa.get("starting_and_stopping", "")),
+        "steering": _REPORT_LEVEL_SCORE.get(sa.get("steering_control", "")),
+        "hill_start": _REPORT_LEVEL_SCORE.get(sa.get("hill_starts", "")),
+        "parking": _REPORT_LEVEL_SCORE.get(sa.get("parking", "")),
+    }
+    awareness_vals = [_REPORT_LEVEL_SCORE[sa[k]] for k in _AWARENESS_REPORT_KEYS if sa.get(k) in _REPORT_LEVEL_SCORE]
+    if awareness_vals:
+        mapped["road_awareness"] = int((Fraction(sum(awareness_vals), len(awareness_vals)) * 2 + 1) // 2)
+    else:
+        mapped["road_awareness"] = None
+
+    if report.overall_rating is not None:
+        for k in rules.applicable_skills(vehicle_type):
+            if mapped[k] is None:
+                mapped[k] = report.overall_rating
+
+    if all(v is None for v in mapped.values()):
+        return None
+    return rules.RatingInput(
+        lesson_id=report.lesson_id or report.id,
+        lesson_starts_at=report.submitted_at or report.created_at,
+        scores=mapped,
+    )
+
+
 def readiness_inputs(ctx: Context, learner_id: uuid.UUID, vehicle_type: str
                      ) -> tuple[list[rules.RatingInput], list[rules.AttemptInput]]:
     ratings = ctx.db.scalars(select(SkillRating).where(
         SkillRating.learner_id == learner_id, SkillRating.vehicle_type == vehicle_type)).all()
+    rated_lesson_ids = {r.lesson_id for r in ratings}
+    rating_inputs = [rules.RatingInput(r.lesson_id, r.lesson_starts_at, r.scores()) for r in ratings]
+
+    reports = ctx.db.scalars(select(LearnerReport).where(
+        LearnerReport.learner_id == learner_id, LearnerReport.report_status == "submitted")).all()
+    for rep in reports:
+        if rep.lesson_id is not None and rep.lesson_id in rated_lesson_ids:
+            continue
+        converted = _report_to_rating_input(rep, vehicle_type)
+        if converted is not None:
+            rating_inputs.append(converted)
+
     attempts = ctx.db.scalars(select(PracticeAttempt).where(
         PracticeAttempt.learner_id == learner_id, PracticeAttempt.status.in_(("submitted", "expired")))).all()
-    return ([rules.RatingInput(r.lesson_id, r.lesson_starts_at, r.scores()) for r in ratings],
+    return (rating_inputs,
             [rules.AttemptInput(a.id, a.finished_at, a.score_percent) for a in attempts])
 
 
 def readiness(ctx: Context, learner_id: uuid.UUID, vehicle_type: str | None = None) -> dict:
     learner = _readable_learner(ctx, learner_id)
     vt = vehicle_type or learner_vehicle_type(ctx, learner.id)
+    r_in, a_in = readiness_inputs(ctx, learner.id, vt)
+    return rules.compute_readiness(vt, r_in, a_in)
+
+
+def instructor_learner_readiness(ctx: Context, learner_id: uuid.UUID) -> dict:
+    ctx.require("progress.read_rated")
+    _require_instructor(ctx)
+    learner = learners.get_learner(ctx, learner_id)
+    vt = learner_vehicle_type(ctx, learner.id)
     r_in, a_in = readiness_inputs(ctx, learner.id, vt)
     return rules.compute_readiness(vt, r_in, a_in)
 

@@ -338,10 +338,17 @@ def test_learner_report_draft_edit_submit_and_rbac(client, world, clock):
     office_reports = client.get("/api/v1/progress/reports", headers=h_office).json()
     assert len(office_reports) == 1 and office_reports[0]["instructor_name"] == "Anita"
 
-    # Progress summary endpoints also include submitted learner reports.
+    # Progress summary endpoints also include submitted learner reports and update readiness.
     me_summary = client.get("/api/v1/progress/me", headers=h_vikram).json()
     assert len(me_summary["reports"]) == 1 and me_summary["reports"][0]["id"] == rid
+    assert me_summary["readiness"]["score"] > 0
     staff_summary = client.get(
         f"/api/v1/progress/learners/{world.learners['vikram']}", headers=h_office
     ).json()
     assert len(staff_summary["reports"]) == 1 and staff_summary["reports"][0]["id"] == rid
+    assert staff_summary["readiness"]["score"] == me_summary["readiness"]["score"]
+    instr_ready = client.get(
+        f"/api/v1/progress/instructor/learners/{world.learners['vikram']}/readiness", headers=h_anita
+    )
+    assert instr_ready.status_code == 200
+    assert instr_ready.json()["score"] == me_summary["readiness"]["score"]

@@ -95,6 +95,11 @@ def readiness(learner_id: uuid.UUID, ctx: Context = Depends(get_ctx)) -> dict:
     return service.readiness(ctx, learner_id)
 
 
+@router.get("/instructor/learners/{learner_id}/readiness", summary="Readiness score for instructor's learner view")
+def instructor_readiness(learner_id: uuid.UUID, ctx: Context = Depends(get_ctx)) -> dict:
+    return service.instructor_learner_readiness(ctx, learner_id)
+
+
 # ---- practice tests --------------------------------------------------------------------
 @router.get("/practice/questions", response_model=list[QuestionKeyOut], summary="Question bank with answers")
 def list_questions(ctx: Context = Depends(get_ctx)):
