@@ -5,16 +5,17 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import type { Role } from "@/lib/types";
+import { LearnerNav } from "@/components/learner/LearnerNav";
 
 const NAV = [
   { href: "/timetable", label: "Timetable", show: () => true },
-  { href: "/book", label: "Book lesson", show: (role: string) => role !== "instructor" && role !== "owner" },
+  { href: "/book", label: "Book lesson", show: (role: string) => role !== "instructor" },
   { href: "/learners", label: "Learners", show: (role: string) => role !== "learner" },
   { href: "/enquiries", label: "Enquiries", show: (role: string) => role === "owner" || role === "office" },
-  { href: "/licence", label: "Licence", show: (role: string) => role !== "instructor" && role !== "owner" },
-  { href: "/progress", label: "Progress", show: (role: string) => role !== "owner" },
+  { href: "/licence", label: "Licence", show: (role: string) => role !== "instructor" },
+  { href: "/progress", label: "Progress", show: () => true },
   { href: "/fleet", label: "Fleet", show: (role: string) => role !== "learner" },
-  { href: "/money", label: "Money", show: (role: string) => role !== "instructor" && role !== "owner" },
+  { href: "/money", label: "Money", show: (role: string) => role !== "instructor" },
   { href: "/dashboard", label: "Dashboard", show: (role: string) => role === "owner" },
 ];
 
@@ -57,6 +58,11 @@ export function Shell({ children }: { children: React.ReactNode }) {
     if (!loading && !me && !isLogin) router.replace("/login");
   }, [loading, me, isLogin, router]);
 
+  // Learners land on their dashboard (schedule + calendar) instead of the staff timetable.
+  useEffect(() => {
+    if (me?.role === "learner" && pathname === "/timetable") router.replace("/home");
+  }, [me, pathname, router]);
+
   useEffect(() => {
     setMenuOpen(false);
   }, [pathname]);
@@ -69,6 +75,20 @@ export function Shell({ children }: { children: React.ReactNode }) {
           <BrandMark className="h-6 w-6 animate-spin" />
           <span className="text-sm font-medium text-ink-muted">Loading FirstGear…</span>
         </div>
+      </div>
+    );
+  }
+
+  // Learners get their own redesigned chrome; staff (owner, office, instructor) keep the bar below.
+  if (me.role === "learner") {
+    return (
+      <div className="ln-bg min-h-screen text-slate-900">
+        <div className="mx-auto max-w-[1320px] px-3 pt-3 sm:px-6 sm:pt-5">
+          <LearnerNav me={me} onLogout={logout} />
+        </div>
+        <main key={pathname} className="ln-page mx-auto max-w-[1320px] px-3 py-5 sm:px-6 sm:py-7">
+          {children}
+        </main>
       </div>
     );
   }

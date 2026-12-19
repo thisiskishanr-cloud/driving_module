@@ -24,6 +24,14 @@
 
   --shadow-soft: 0 4px 20px -2px rgb(28 36 32 / 0.06), 0 1px 3px rgb(28 36 32 / 0.04);
   --shadow-float: 0 10px 30px -6px rgb(28 36 32 / 0.08), 0 2px 6px rgb(28 36 32 / 0.04);
+
+  /* Learner interface: red / black / white */
+  --color-racing: #E8262F;
+  --color-racing-dark: #C81B23;
+  --color-racing-soft: #FDECEC;
+  --color-onyx: #121214;
+  --color-onyx-soft: #2A2A2E;
+  --color-mist: #F3F3F5;
 }
 
 @layer base {
@@ -79,4 +87,215 @@ progress.fg-progress::-moz-progress-bar {
   background-color: var(--progress-fill, var(--color-primary));
   border-radius: 9999px;
   transition: inline-size 0.3s ease;
+}
+
+/* ---- Learner interface (components/learner/*) --------------------------------------------
+   Red, black and white on soft studio grey. Scoped under ln-/vs-/sr- classes so staff screens
+   are unaffected. All motion is horizontal (translateX); nothing slides vertically. */
+/* The shared pages a learner opens (Book lesson, Licence, Progress, Money) take the learner
+   palette from these variables; staff screens never sit inside .ln-bg, so they keep theirs.
+   Success / warning / error tints (mint, butter, rose) stay as they are. */
+.ln-bg {
+  --color-primary: #e8262f;
+  --color-primary-hover: #c81b23;
+  --color-cream: #f3f3f5;
+  --color-cream-dark: #e7e7ea;
+  --color-ink: #121214;
+  --color-ink-muted: #5f5f66;
+  --color-line: #e6e6e9;
+  --shadow-soft: 0 0 0 1px rgb(18 18 20 / 0.04), 0 18px 40px -26px rgb(18 18 20 / 0.3);
+  --shadow-float: 0 0 0 1px rgb(18 18 20 / 0.05), 0 26px 50px -28px rgb(18 18 20 / 0.38);
+  background:
+    radial-gradient(1100px 520px at 6% -10%, rgb(255 255 255 / 0.95), transparent 60%),
+    radial-gradient(900px 560px at 100% -4%, rgb(232 38 47 / 0.06), transparent 60%),
+    radial-gradient(1000px 520px at 50% 112%, rgb(18 18 20 / 0.05), transparent 60%),
+    #efeff1;
+}
+.ln-glass {
+  background: rgb(255 255 255 / 0.82);
+  backdrop-filter: blur(18px) saturate(1.2);
+  box-shadow: 0 1px 0 rgb(255 255 255) inset, 0 0 0 1px rgb(18 18 20 / 0.04), 0 18px 48px -26px rgb(18 18 20 / 0.28);
+}
+.ln-card {
+  background: #fff;
+  box-shadow: 0 0 0 1px rgb(18 18 20 / 0.04), 0 30px 60px -34px rgb(18 18 20 / 0.32), 0 2px 8px -4px rgb(18 18 20 / 0.06);
+  transition: box-shadow 0.5s cubic-bezier(0.22, 0.8, 0.24, 1), transform 0.5s cubic-bezier(0.22, 0.8, 0.24, 1);
+}
+@media (hover: hover) {
+  .ln-card:hover {
+    box-shadow: 0 0 0 1px rgb(18 18 20 / 0.05), 0 40px 70px -36px rgb(18 18 20 / 0.38), 0 2px 8px -4px rgb(18 18 20 / 0.06);
+  }
+}
+.ln-inset {
+  background: #fff;
+  box-shadow: 0 16px 40px -26px rgb(18 18 20 / 0.35), 0 0 0 1px rgb(18 18 20 / 0.06);
+}
+/* black tile with a faint red glow, like the reference's dark promo card */
+.ln-dark {
+  background:
+    radial-gradient(120% 140% at 100% 0%, rgb(232 38 47 / 0.28), transparent 55%),
+    linear-gradient(160deg, #1d1d21 0%, #0d0d0f 100%);
+  color: #fff;
+}
+/* primary red action with a soft glow */
+.ln-red {
+  background: linear-gradient(180deg, #f0343c 0%, #dc1f28 100%);
+  color: #fff;
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.25) inset, 0 12px 26px -12px rgb(232 38 47 / 0.75);
+  transition: transform 0.35s cubic-bezier(0.22, 0.8, 0.24, 1), box-shadow 0.35s ease, filter 0.35s ease;
+}
+.ln-red:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.05);
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.25) inset, 0 16px 32px -12px rgb(232 38 47 / 0.85);
+}
+/* the active navigation pill glides between items */
+.ln-nav-pill {
+  background: linear-gradient(180deg, #232327 0%, #101012 100%);
+  box-shadow: 0 10px 24px -12px rgb(18 18 20 / 0.7), 0 1px 0 rgb(255 255 255 / 0.08) inset;
+  transition:
+    transform 0.55s cubic-bezier(0.65, 0, 0.35, 1),
+    width 0.55s cubic-bezier(0.65, 0, 0.35, 1),
+    opacity 0.3s ease;
+}
+/* selected calendar day: a short red marker on the left edge */
+.ln-day-on::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 22%;
+  bottom: 22%;
+  width: 4px;
+  border-radius: 0 4px 4px 0;
+  background: var(--color-racing);
+  animation: ln-pop 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+/* page content fades in sideways on every learner route change */
+.ln-page {
+  animation: ln-page 0.7s cubic-bezier(0.22, 0.8, 0.24, 1) both;
+}
+@keyframes ln-page {
+  from { opacity: 0; transform: translateX(18px); filter: blur(4px); }
+  to { opacity: 1; transform: translateX(0); filter: blur(0); }
+}
+.ln-scroll {
+  scrollbar-width: none;
+}
+.ln-scroll::-webkit-scrollbar {
+  display: none;
+}
+.ln-pop {
+  animation: ln-pop 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  transform-origin: top right;
+}
+@keyframes ln-pop {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: scale(1); }
+}
+.ln-slide-in {
+  animation: ln-slide-in 0.6s cubic-bezier(0.22, 0.8, 0.24, 1) both;
+}
+@keyframes ln-slide-in {
+  from { opacity: 0; transform: translateX(28px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+.vs-track {
+  transition: transform 0.75s cubic-bezier(0.65, 0, 0.35, 1);
+  will-change: transform;
+}
+
+/* ---- Vehicle showroom (components/learner/VehicleShowroom.tsx) ------------------------------
+   Modelled on the reference showroom video: a pale studio, an oversized model name behind the
+   car, the line-up gliding sideways with neighbours at the edges, a trailing "Drag" disc and
+   thin progress dashes. Movement is horizontal only; JS sets the transforms, CSS the look. */
+.sr-stage {
+  background:
+    radial-gradient(70% 55% at 50% 80%, rgb(255 255 255 / 0.98), transparent 72%),
+    radial-gradient(55% 65% at 88% 6%, rgb(232 38 47 / 0.07), transparent 70%),
+    linear-gradient(180deg, #e6e6e9 0%, #f1f1f3 58%, #ececef 100%);
+}
+.sr-bigtype {
+  color: #ffffff;
+  letter-spacing: -0.04em;
+  text-shadow: 0 2px 0 rgb(18 18 20 / 0.05), 0 30px 60px rgb(18 18 20 / 0.06);
+}
+.sr-floor {
+  background: linear-gradient(180deg, rgb(234 234 237 / 0) 0%, rgb(234 234 237 / 0.8) 30%, #e9e9ec 100%);
+}
+.sr-car {
+  transition: opacity 0.9s ease, filter 0.9s ease;
+}
+.sr-car--side {
+  opacity: 0.88;
+  filter: saturate(0.85) brightness(1.03);
+}
+.sr-shadow {
+  background: radial-gradient(50% 50% at 50% 50%, rgb(15 23 42 / 0.34), rgb(15 23 42 / 0.12) 58%, transparent 76%);
+  filter: blur(7px);
+}
+.sr-contact {
+  background: radial-gradient(50% 50% at 50% 50%, rgb(15 23 42 / 0.55), transparent 72%);
+  filter: blur(2.5px);
+}
+.sr-photo {
+  box-shadow: 0 30px 50px -28px rgb(15 23 42 / 0.55), 0 0 0 1px rgb(255 255 255 / 0.7);
+}
+.sr-cursor-zone {
+  cursor: grab;
+}
+@media (hover: hover) and (pointer: fine) {
+  .sr-cursor-zone {
+    cursor: none;
+  }
+  .sr-cursor-zone button {
+    cursor: pointer;
+  }
+}
+
+/* vehicle information: lines arrive one after another, sliding the way the car travels */
+.sr-in-next > *,
+.sr-in-prev > * {
+  animation: sr-text-next 0.75s cubic-bezier(0.22, 0.8, 0.24, 1) both;
+}
+.sr-in-prev > * {
+  animation-name: sr-text-prev;
+}
+.sr-t1 { animation-delay: 0.32s !important; }
+.sr-t2 { animation-delay: 0.4s !important; }
+.sr-t3 { animation-delay: 0.48s !important; }
+.sr-t4 { animation-delay: 0.56s !important; }
+@keyframes sr-text-next {
+  from { opacity: 0; transform: translateX(36px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes sr-text-prev {
+  from { opacity: 0; transform: translateX(-36px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+.sr-title-in {
+  animation: sr-text-next 0.6s cubic-bezier(0.22, 0.8, 0.24, 1) both;
+}
+/* active progress dash fills left-to-right over the glide */
+.sr-dash-fill {
+  animation: sr-dash 1.15s cubic-bezier(0.65, 0, 0.35, 1) both;
+}
+@keyframes sr-dash {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vs-track,
+  .ln-slide-in,
+  .ln-pop,
+  .ln-page,
+  .ln-card,
+  .ln-red,
+  .ln-nav-pill,
+  .sr-stage *,
+  .sr-title-in {
+    transition: none !important;
+    animation: none !important;
+  }
 }
