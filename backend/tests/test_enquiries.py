@@ -195,9 +195,10 @@ def test_conversion_is_idempotent_with_documents_and_outbox(client, world):
 
         # Outbox events emitted once each.
         evts = s.scalars(
-            select(OutboxEvent).where(OutboxEvent.aggregate_id == uuid.UUID(eid)).order_by(OutboxEvent.created_at)
+            select(OutboxEvent).where(OutboxEvent.aggregate_id == uuid.UUID(eid)).order_by(OutboxEvent.occurred_at)
         ).all()
-        assert [e.event_type for e in evts] == ["enquiries.EnquiryCreated", "enquiries.EnquiryConverted"]
+        # The test clock is frozen, so both rows share occurred_at: compare as a multiset.
+        assert sorted(e.event_type for e in evts) == ["enquiries.EnquiryConverted", "enquiries.EnquiryCreated"]
 
     # Document checklist update is audited.
     r_doc = client.patch(

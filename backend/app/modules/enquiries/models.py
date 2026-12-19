@@ -43,7 +43,8 @@ class Enquiry(BaseModel):
 
     # Linked records created during trial booking or conversion.
     learner_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("learners.id"), index=True)
-    enrollment_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("enrollments.id"), index=True)
+    enrollment_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("enrollments.id"), index=True)
     trial_lesson_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("lessons.id"))
     converted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 

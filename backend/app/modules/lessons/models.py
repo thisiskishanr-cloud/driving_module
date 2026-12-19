@@ -13,6 +13,9 @@ Hard rules enforced by PostgreSQL, independent of application code:
   * fk_lessons_instructor_gender + ck_lessons_woman_instructor_required
       a lesson that requires a woman instructor can only reference a female instructor.
   * ck_vehicles_car_dual_control  training cars must be dual-control.
+  * ck_lessons_lesson_type_valid + ck_lessons_vehicle_matches_lesson_type
+      theory/simulator lessons hold no vehicle; on-road lessons and driving tests always do.
+  * ck_lessons_pickup_on_road_only  pickups exist only for on-road lessons.
 """
 from __future__ import annotations
 
@@ -46,6 +49,11 @@ from app.modules.learners.models import Learner
 ACTIVE_STATUSES = ("scheduled", "completed", "no_show")
 ACTIVE_LESSON_SQL = "status IN ('scheduled','completed','no_show') AND deleted_at IS NULL"
 IST_ZONE = "Asia/Kolkata"
+
+# on_road: a practical lesson on a training vehicle. theory/simulator: classroom work, no vehicle.
+# driving_test: the RTO test slot, reserved by `reserve_test_slot` so the practised vehicle is blocked.
+LESSON_TYPES = ("on_road", "theory", "simulator", "driving_test")
+VEHICLE_FREE_LESSON_TYPES = ("theory", "simulator")
 
 
 class Instructor(BaseModel):
@@ -99,7 +107,8 @@ class Lesson(BaseModel):
     learner_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("learners.id"), index=True)
     course_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
     instructor_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), index=True)
-    vehicle_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), index=True)
+    vehicle_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), index=True)
+    lesson_type: Mapped[str] = mapped_column(String(20), default="on_road", server_default="on_road")
     # Denormalised for DB-level enforcement through composite foreign keys:
     vehicle_type: Mapped[str] = mapped_column(String(20))
     instructor_gender: Mapped[str] = mapped_column(String(10))
@@ -133,8 +142,8 @@ class Lesson(BaseModel):
     instructor: Mapped[Instructor] = relationship(
         lazy="joined", innerjoin=True, primaryjoin="Lesson.instructor_id == Instructor.id",
         foreign_keys=[instructor_id])
-    vehicle: Mapped[Vehicle] = relationship(
-        lazy="joined", innerjoin=True, primaryjoin="Lesson.vehicle_id == Vehicle.id", foreign_keys=[vehicle_id])
+    vehicle: Mapped[Vehicle | None] = relationship(
+        lazy="joined", primaryjoin="Lesson.vehicle_id == Vehicle.id", foreign_keys=[vehicle_id])
     course: Mapped[Course] = relationship(
         lazy="joined", innerjoin=True, primaryjoin="Lesson.course_id == Course.id", foreign_keys=[course_id])
     enrollment: Mapped[Enrollment] = relationship(
@@ -168,5 +177,10 @@ class Lesson(BaseModel):
         CheckConstraint("price_paise >= 0", name="price_non_negative"),
         CheckConstraint("NOT (covered_by_package AND is_extra)", name="extra_not_covered"),
         CheckConstraint("pickup = (pickup_address IS NOT NULL)", name="pickup_address_present"),
+        CheckConstraint("lesson_type IN ('on_road','theory','simulator','driving_test')",
+                        name="lesson_type_valid"),
+        CheckConstraint("(vehicle_id IS NULL) = (lesson_type IN ('theory','simulator'))",
+                        name="vehicle_matches_lesson_type"),
+        CheckConstraint("NOT pickup OR lesson_type = 'on_road'", name="pickup_on_road_only"),
         Index("ix_lessons_starts_at", "starts_at"),
     )

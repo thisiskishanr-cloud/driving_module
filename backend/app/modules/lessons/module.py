@@ -14,6 +14,8 @@ module = Module(
         "lessons.book": {Role.owner, Role.office, Role.learner},
         "lessons.cancel": {Role.owner, Role.office, Role.learner},
         "lessons.complete": {Role.owner, Role.office, Role.instructor},
+        # Reserve / release / close driving-test slots (called by the licence module's services).
+        "lessons.reserve_test": {Role.owner, Role.office},
         "lessons.resources.read": {Role.owner, Role.office, Role.instructor, Role.learner},
         "lessons.resources.write": {Role.owner},
     },
@@ -40,6 +42,13 @@ module = Module(
             "VEHICLE_ALREADY_REGISTERED", "A vehicle with this registration already exists."),
         "ck_vehicles_car_dual_control": ConstraintMessage(
             "CAR_NOT_DUAL_CONTROL", "Training cars must be dual-control.", 422),
+        "ck_lessons_lesson_type_valid": ConstraintMessage(
+            "VALIDATION_ERROR", "Unknown lesson type.", 422),
+        "ck_lessons_vehicle_matches_lesson_type": ConstraintMessage(
+            "VEHICLE_NOT_ALLOWED_FOR_LESSON_TYPE",
+            "Theory/simulator lessons use no vehicle; on-road lessons and tests need one.", 422),
+        "ck_lessons_pickup_on_road_only": ConstraintMessage(
+            "PICKUP_NOT_ALLOWED", "Pickup is only available for on-road lessons.", 422),
         "uq_instructors_user_id": ConstraintMessage(
             "INSTRUCTOR_ACCOUNT_IN_USE", "That login is already linked to an instructor."),
     },

@@ -325,6 +325,18 @@ Handler rules:
 - Add a DB unique key on the source id where you can (`uq_payments_lesson_id` above,
   `learner_notifications.event_id` in `learners`) as a second idempotency guard.
 
+### 6b. Refusing another module's operation synchronously (booking guards)
+
+Events run after commit, so they cannot say "no". When a module above `lessons` must refuse a booking
+inside the booking transaction, register a guard from its `module.py` (see `licence/module.py`):
+
+```python
+from app.modules.lessons.policies import register_booking_guard
+register_booking_guard("licence.learner_licence_required", learner_licence_guard)   # fn(ctx, BookingRequest)
+```
+
+The guard raises a `DomainError` to refuse. `lessons` never imports the guarding module.
+
 ## 7. `api.py`
 
 ```python

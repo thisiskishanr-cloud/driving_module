@@ -252,10 +252,10 @@ def _find_or_create_learner(ctx: Context, enquiry: Enquiry) -> tuple[Learner, bo
 
 def _get_or_create_trial_course(ctx: Context, target_course: Course) -> Course:
     code = f"TRIAL_{target_course.vehicle_type.upper()}_{target_course.lesson_minutes}"
-    existing = ctx.db.scalar(select(Course).where(Course.branch_id == ctx.branch_id, Course.code == code))
+    existing = ctx.db.scalar(select(Course).where(Course.branch_id == ctx.principal.branch_id, Course.code == code))
     if existing is not None:
         return existing
-    sys_ctx = Context.system(ctx.db, ctx.branch_id, ctx.clock)
+    sys_ctx = Context.system(ctx.db, ctx.principal.branch_id, ctx.clock)
     return courses.create_course(
         sys_ctx,
         CourseCreate(
@@ -309,6 +309,7 @@ def book_trial(ctx: Context, enquiry_id: uuid.UUID, data: BookTrialIn) -> tuple[
             pickup=pickup,
             pickup_address=pickup_address,
         ),
+        trial=True,
     )
 
     enquiry.learner_id = learner.id
@@ -379,7 +380,8 @@ def convert_to_learner(
     if age < min_age:
         raise RuleViolation(
             "UNDER_AGE_FOR_COURSE",
-            f"Learner must be at least {min_age} years old for {enquiry.course.vehicle_type.replace('_', '-')} courses.",
+            f"Learner must be at least {min_age} years old for "
+            f"{enquiry.course.vehicle_type.replace('_', '-')} courses.",
             details={"age": age, "min_age": min_age, "vehicle_type": enquiry.course.vehicle_type},
         )
 

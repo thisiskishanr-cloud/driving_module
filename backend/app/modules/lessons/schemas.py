@@ -12,6 +12,9 @@ from app.core.timeutil import fmt_ist
 from app.modules.lessons import rules
 
 VehicleType = Literal["car", "two_wheeler"]
+# Bookable through POST /lessons. 'driving_test' slots are reserved by the licence module through
+# service.reserve_test_slot, never booked directly.
+BookableLessonType = Literal["on_road", "theory", "simulator"]
 
 
 # ---- resources -------------------------------------------------------------------------
@@ -94,9 +97,16 @@ class BookLessonIn(Schema):
     vehicle_id: uuid.UUID | None = Field(None, description="Omit to auto-assign")
     pickup: bool = False
     pickup_address: str | None = Field(None, max_length=500)
+    lesson_type: BookableLessonType = Field(
+        "on_road", description="theory/simulator lessons use no vehicle and cannot have a pickup")
 
     @model_validator(mode="after")
     def _pickup(self):
+        if self.lesson_type != "on_road":
+            if self.pickup:
+                raise ValueError("pickup is only available for on-road lessons")
+            if self.vehicle_id is not None:
+                raise ValueError("theory/simulator lessons do not use a vehicle")
         if self.pickup and not (self.pickup_address or "").strip():
             raise ValueError("pickup_address is required for pickup lessons")
         if not self.pickup:
@@ -140,7 +150,8 @@ class LessonOut(OutSchema):
     learner: Ref
     course: Ref
     instructor: InstructorRef
-    vehicle: VehicleRef
+    vehicle: VehicleRef | None
+    lesson_type: str
     starts_at: UTCDateTime
     ends_at: UTCDateTime
     starts_at_local: str
@@ -180,7 +191,8 @@ class LessonOut(OutSchema):
             course=Ref(id=lesson.course.id, name=lesson.course.name),
             instructor=InstructorRef(id=lesson.instructor.id, name=lesson.instructor.full_name,
                                      gender=lesson.instructor.gender),
-            vehicle=VehicleRef.model_validate(lesson.vehicle),
+            vehicle=VehicleRef.model_validate(lesson.vehicle) if lesson.vehicle else None,
+            lesson_type=lesson.lesson_type,
             starts_at=lesson.starts_at, ends_at=lesson.ends_at,
             starts_at_local=ist_iso(lesson.starts_at), ends_at_local=ist_iso(lesson.ends_at),
             display_time=fmt_ist(lesson.starts_at),

@@ -53,6 +53,15 @@ services:
       api: { condition: service_healthy }   # api runs the migrations first
     restart: unless-stopped
 
+  licence-alerts:
+    # LL expiry alerts (30/7/1 days). Idempotent, so an hourly loop is safe: each alert goes out once.
+    build: ./backend
+    command: ["python", "-m", "app.modules.licence.jobs", "--every", "3600"]
+    environment: *backend-env
+    depends_on:
+      api: { condition: service_healthy }
+    restart: unless-stopped
+
   web:
     build:
       context: ./frontend

@@ -1,8 +1,10 @@
-# FirstGear: driving school management (phase 1: framework core + scheduling engine)
+# FirstGear: driving school management (framework core, scheduling engine, licence & progress)
 
 A modular monolith with an event backbone. A small ERP-style framework core (`backend/app/core`)
-sits under three domain modules (`learners`, `courses`, `lessons`). `lessons` holds the scheduling
-engine and is the exemplar every future module copies (see **[PATTERN.md](PATTERN.md)**).
+sits under the domain modules `learners`, `courses`, `lessons`, `enquiries`, `progress` and `licence`.
+`lessons` holds the scheduling engine and is the exemplar every future module copies (see
+**[PATTERN.md](PATTERN.md)**). `progress` and `licence` (phase 2) are described in
+[Licence & progress](#licence--progress-phase-2).
 
 Stack: Python 3.13 · FastAPI · SQLAlchemy 2 · Alembic · Pydantic 2 · PostgreSQL 16 (btree_gist exclusion
 constraints) · Redis · Next.js 16 + TypeScript + Tailwind 4 · Docker Compose · Pytest.
@@ -20,7 +22,7 @@ docker compose up --build
 | http://localhost:8000/api/v1/openapi.json | OpenAPI spec |
 
 On every start the API container runs `migrate`, then the idempotent `seed`, then serves. The `worker`
-container dispatches outbox events. Data persists in the `pgdata` volume; `docker compose down -v` resets it.
+container dispatches outbox events, and `licence-alerts` runs the LL expiry-alert job every hour (it is idempotent). Data persists in the `pgdata` volume; `docker compose down -v` resets it.
 
 Run the test suite inside Docker (uses a separate `firstgear_test` database):
 
@@ -153,19 +155,130 @@ so existence isn't leaked) · 409 resource conflicts (`SLOT_CONFLICT_*`, `NO_*_A
 
 Live matrix: `GET /api/v1/meta/permissions`.
 
+## Licence & progress (phase 2)
+
+Two modules, added by the PATTERN.md recipe with **no change under `app/core/`**.
+`progress` depends on learners, courses, lessons; `licence` depends on those and on progress.
+
+### Licence pipeline (`app/modules/licence`)
+
+`LL applied → waiting 30 days → test booked → passed / failed (→ retest)`
+
+| Rule | Service | Database |
+|---|---|---|
+| Earliest test date = LL issue + 30 days; expiry = issue + 6 months; computed, never typed | `IssueLLIn` only accepts number + issue date | `GENERATED ALWAYS` columns `earliest_test_date`, `ll_expiry_date` |
+| Test only inside `[issue + 30d, expiry]` | `TEST_DATE_TOO_EARLY` / `TEST_DATE_AFTER_EXPIRY` (422, details give the window) | trigger `ck_licence_test_attempts_within_ll_window` |
+| Retest at least 7 days after a fail | `RETEST_TOO_EARLY` | — |
+| Test day reserves the **practised vehicle** (most completed on-road lessons, ties → most recent) | `lessons.reserve_test_slot` books a 120-min `driving_test` lesson through the normal planner | the existing `ex_lessons_vehicle_overlap` / instructor / learner exclusion constraints |
+| Result recorded by office/owner with a document reference | `DOCUMENT_REFERENCE_REQUIRED` | `ck_licence_test_attempts_result_recorded` |
+| Pass counts only after verification by a **different** staff member | status `awaiting_verification` until `verify`; `FOUR_EYES_REQUIRED` | `ck_licence_test_attempts_four_eyes`, `verify_pass_only` |
+| Learner self-report is never counted | stored in `learner_reported_result`, shown to the office | — |
+| Fail → extra-lesson suggestion | focus = skills below the readiness minimum (else the two lowest); count = 2 + weak skills, max 6 | `licence_suggestions` |
+| On-road lessons need a valid LL on the lesson date, or a passed test for that vehicle class. Theory/simulator lessons and enquiry trial drives are exempt | booking guard → `LEARNER_LICENCE_REQUIRED` / `LEARNER_LICENCE_EXPIRED`; flag `FG_LICENCE_REQUIRE_LL_FOR_ON_ROAD` (default `true`) | — |
+| Expiry alerts at 30 / 7 / 1 days, never twice | `run_expiry_alerts` sends only the tightest threshold reached, emits `licence.ExpiryAlertDue` via the outbox; the handler logs + writes a learner notification | `uq_licence_expiry_alerts_case_id_threshold_days_ll_expiry_date`, plus `learner_notifications.event_id` |
+
+Run the alert job: `POST /api/v1/licence/jobs/expiry-alerts` (office/owner), `python -m app.modules.licence.jobs`
+(cron, daily), or the `licence-alerts` compose service (hourly loop).
+
+### Progress (`app/modules/progress`)
+
+- **Skill ratings**: one per completed on-road or simulator lesson; clutch, brake, steering, hill start,
+  parking, road awareness, each 1–5 (two-wheelers are gearless scooters, so no clutch). **Only the instructor
+  who taught the lesson** can rate it: another instructor gets 404 (the lesson is hidden by the lessons
+  record rule), office/owner/learner get 403, and a DB trigger (`ck_skill_ratings_lesson_consistent`) refuses
+  a raw insert for someone else's lesson.
+- **Visibility**: office and owner see everything; the learner sees their own (the parent uses the learner's
+  portal login); an instructor sees only ratings they entered, and no readiness or practice results.
+- **Practice tests**: 30 road-sign and rules questions (`progress/question_bank.py`, seeded idempotently by code).
+  Each attempt draws 15 in a fresh random order (stored on the attempt), runs for 10 minutes on the **server**
+  clock (15 s grace), hides the answer key until it is finished, and stores answers and score. An abandoned
+  attempt is closed as expired (score 0) when the next one starts.
+
+### Readiness score (`progress/rules.py`, formula `readiness-v1`)
+
+Pure function: no I/O, no clock, no randomness, **no LLM**. Exact `Fraction` arithmetic.
+
+```
+applicable skills  car: all six · two_wheeler: all but clutch
+skill_mean(s)      mean of the 3 most recent ratings of skill s (by lesson start time)
+normalised(s)      (skill_mean(s) − 1) / 4          (never rated → 0)
+skill_component    mean of normalised(s) over applicable skills          ∈ [0, 1]
+practice_component best score of the 3 most recent finished attempts / 100 (none → 0)
+score              round_half_up(100 × (0.7 × skill_component + 0.3 × practice_component))
+
+ready_for_test  ⇔  G1 score ≥ 70
+                 ∧  G2 every applicable skill rated, skill_mean ≥ 3
+                 ∧  G3 best recent practice score ≥ 60
+```
+
+Instructor ratings weigh 0.7 and the practice test 0.3. `GET /api/v1/progress/learners/{id}/readiness`
+returns every input (the exact ratings and attempts used), each skill's mean, the gates, the exact fraction
+(`exact_score`) and a SHA-256 `inputs_hash`, so a reviewer can recompute it by hand. Worked example (tested):
+all six skills rated 4 and a best practice score of 80 give 100 × (0.7 × 0.75 + 0.3 × 0.8) = 76.5 → **77**, ready.
+
+### Scheduling changes (the one deviation from "don't touch scheduling")
+
+The spec needs lesson types (theory/simulator are exempt from the LL rule) and a test-day vehicle block
+"through the scheduling service", so `lessons` gained, additively (migration `lessons_0002`):
+`lesson_type` (`on_road` default, `theory`, `simulator`, `driving_test`); a nullable `vehicle_id` for
+theory/simulator (with a check tying the two together); pickups only on on-road lessons;
+`reserve_test_slot` / `release_test_slot` / `close_test_slot`; and `policies.register_booking_guard`, a
+synchronous hook so a module *above* lessons can refuse a booking without lessons importing it.
+Existing rows become `on_road`, and every phase-1 test passes unchanged. Nothing under `app/core/` changed.
+
+### Demo (after `docker compose up --build`, password `FirstGear@123`)
+
+1. **office@firstgear.in → Licence.** Every column has a card. Karthik: LL applied. Aisha/Arjun: waiting (badge
+   "test from …"). Priya: eligible now. Vikram: test booked on his practised car, **LL expires in ~18 days**
+   (amber badge), readiness **93 · ready**. Kiran: failed, retest in 4 days, a suggestion of 6 extra
+   lessons on the four skills where his ratings are below 3. Neha: passed, DL verified.
+2. Click **Run expiry alerts** twice: the first run sends Vikram's 30-day alert, the second sends 0 ("already sent").
+3. Karthik → **Issue LL** with today's date; the server computes the window. Try **Book test** for Priya
+   → `NO_PRACTISED_VEHICLE`. Try any date before the window → `TEST_DATE_TOO_EARLY`; after expiry → `TEST_DATE_AFTER_EXPIRY`.
+4. **Book lesson** for Karthik (on-road) → `LEARNER_LICENCE_REQUIRED`; switch the type to *Theory* → booked, no vehicle.
+   Book any lesson on Vikram's car at his test time → `SLOT_CONFLICT_VEHICLE`.
+5. **Progress** → pick Vikram: skill chart, every rating, and readiness with each input and gate.
+6. **kiran@learner.in → Progress**: take the timed practice test; answers are revealed after submit. **Licence**:
+   see the suggestion and retest date.
+7. **anita@firstgear.in → Progress**: rate her own completed lessons. Other instructors' lessons are not listed.
+8. Record and verify a result: Vikram's test is in the future (`TEST_NOT_TAKEN_YET`). The API tests walk the
+   whole fail → retest → pass → self-report → four-eyes verify flow (`tests/test_licence.py`).
+
+### New error codes
+
+`LEARNER_LICENCE_REQUIRED`, `LEARNER_LICENCE_EXPIRED`, `TEST_DATE_TOO_EARLY`, `TEST_DATE_AFTER_EXPIRY`,
+`RETEST_TOO_EARLY`, `LL_NOT_ISSUED`, `NO_PRACTISED_VEHICLE`, `TEST_ALREADY_BOOKED`, `TEST_NOT_TAKEN_YET`,
+`FOUR_EYES_REQUIRED`, `DOCUMENT_REFERENCE_REQUIRED`, `TEST_SLOT_MANAGED_BY_LICENCE`, `NO_TEST_TAKEN`,
+`LICENCE_CASE_EXISTS`, `NOT_LESSON_INSTRUCTOR`, `LESSON_NOT_COMPLETED`, `LESSON_ALREADY_RATED`,
+`SKILL_NOT_APPLICABLE`, `SKILL_RATING_NOT_APPLICABLE`, `ATTEMPT_ALREADY_FINISHED`, `ANSWER_COUNT_MISMATCH`,
+`INVALID_ANSWER`, `QUESTION_BANK_EMPTY`.
+
+### Left out of phase 2
+
+- No separate **parent** role or account: parents use the learner's portal login. A linked guardian
+  login would be a new role plus a record rule.
+- Document **uploads** (LL/DL scans, RTO result sheets): only the reference string is stored.
+- Real **SMS/WhatsApp** delivery of alerts: log + in-app inbox only, behind the event handler.
+- Sarathi/RTO integration: LL and test dates are entered by the office.
+- Booking the suggested extra lessons is still a manual step on the Book screen; editing a submitted
+  rating isn't supported; question images (signs are described in words).
+
 ## Test results
 
-**65 passed**, all against real PostgreSQL migrated by the real migrations. They also pass inside Docker
+**91 passed**, all against real PostgreSQL migrated by the real migrations. They also pass inside Docker
 (`docker compose --profile test run --rm tests`). `ruff check` is clean, and the frontend passes `tsc` and `next build`.
 
 | File | Covers |
 |---|---|
 | `test_scheduling.py` (20) | instructor/vehicle/learner double-booking, back-to-back allowed, hours incl. IST vs UTC, course duration, vehicle-type mismatch, qualification, shift, pickup buffer (and buffer vs shift), insurance/licence expiry (incl. expiry-day boundary), woman hard/soft, caps, past/off-grid, availability == booking |
-| `test_concurrency.py` (5) | threaded races: exactly one of N wins for an instructor and for a vehicle; deterministic lost race caught by the exclusion constraint; raw SQL inserts rejected; cancel frees slot |
+| `test_concurrency.py` (4) | threaded races: exactly one of N wins for an instructor and for a vehicle; deterministic lost race caught by the exclusion constraint; raw SQL inserts rejected; cancel frees slot |
 | `test_lifecycle.py` (11) | cancel at start−3h−1s refunds; at exactly start−3h consumed; after start refused; client-supplied clock rejected; countdown follows server clock; package countdown + extra-lesson flag; refund returns credit; per-lesson pricing; no-show consumed + flagged; course completion |
 | `test_rbac.py` (10) | 401s, deactivated users, learner isolation (404 not 403), learner can't book or cancel others', instructor sees and closes only own, office vs owner, **branch isolation**, published matrix |
 | `test_audit.py` (6) | create/update/soft-delete audited with actor and diffs; booking and counter changes audited; secrets redacted; UPDATE/DELETE/TRUNCATE on audit_log rejected by DB; hard delete refused |
 | `test_events.py` (5) | outbox row in same tx (none on rollback); idempotent redelivery; retry/backoff → dead-letter → requeue; handler partial writes rolled back by savepoint; all four event types |
+| `test_licence.py` (10) | LL dates computed in DB == Python (month-end clamping), typed dates refused; test before issue + 30d blocked (service and DB trigger); after expiry blocked, expiry day allowed; LL/practised-vehicle prerequisites; **test-day vehicle can't be booked for a lesson at the same time** (API + exclusion constraint), test slot protected from ordinary cancel; fail → suggestion → retest gate → pass → self-report ignored → four-eyes verify (service + DB); **on-road without valid LL blocked**, theory/simulator exempt, expired LL, policy flag off; **expiry alert job idempotent** (re-run, CLI run, double dispatch, thresholds, DB unique key); learner/instructor access |
+| `test_progress.py` (9) | **instructor cannot rate another instructor's lesson** (404, plus 403 for other roles, plus DB trigger); rating rules; **RBAC on progress** for all four roles; 30-question bank; practice flow (no answer leak, resume, random order, scoring, server-side timeout); **readiness recomputes identically** (shuffled inputs, repeated API reads); worked example and weighting |
+| `test_enquiries.py` (7) | the enquiries pipeline (two pre-existing failures fixed: `ctx.branch_id`, `OutboxEvent.created_at`) |
 | `test_framework.py` (8) | **migrations == models** (Alembic autogenerate diff is empty), module discovery order, undeclared permission crashes, paise/₹ formatting, UTC/IST, OpenAPI error docs, validation error shape, **seed idempotent** |
 
 The pattern was also checked: a `payments` module copied from PATTERN.md's code blocks, with no core

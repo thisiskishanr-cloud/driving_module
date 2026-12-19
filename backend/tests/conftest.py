@@ -30,11 +30,17 @@ from app.modules.learners import service as learners  # noqa: E402
 from app.modules.learners.schemas import LearnerCreate  # noqa: E402
 from app.modules.lessons import service as lessons  # noqa: E402
 from app.modules.lessons.schemas import InstructorCreate, VehicleCreate  # noqa: E402
+from app.modules.licence import service as licence  # noqa: E402
+from app.modules.licence.schemas import CaseCreate, IssueLLIn  # noqa: E402
+from app.modules.progress import service as progress  # noqa: E402
 
 PASSWORD = "Password@123"
 # A Monday. Every test starts at 08:00 IST on this day.
 DAY0 = date(2027, 3, 1)
 TOMORROW = DAY0 + timedelta(days=1)
+# Every world learner holds a learner's licence issued 40 days before DAY0 (on-road lessons need one):
+# the test window opened on DAY0 - 10 and the LL expires on 2027-07-20.
+LL_ISSUED_ON = DAY0 - timedelta(days=40)
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -46,7 +52,10 @@ def _migrated_db():
     yield
 
 
-DATA_TABLES = ["processed_events", "outbox_events", "learner_documents", "enquiries", "lessons", "enrollments",
+DATA_TABLES = ["processed_events", "outbox_events",
+               "licence_expiry_alerts", "licence_suggestions", "licence_test_attempts", "licence_cases",
+               "skill_ratings", "practice_attempts", "practice_questions",
+               "learner_documents", "enquiries", "lessons", "enrollments",
                "courses", "vehicles", "instructors", "learner_notifications", "learners", "users", "branches"]
 
 
@@ -88,9 +97,10 @@ class World:
     learners: dict = field(default_factory=dict)
     enrollments: dict = field(default_factory=dict)
     emails: dict = field(default_factory=dict)
+    licence_cases: dict = field(default_factory=dict)
 
 
-def build_world(clock: FixedClock, *, branch_code: str = "MAIN") -> World:
+def build_world(clock: FixedClock, *, branch_code: str = "MAIN", issue_ll: bool = True) -> World:
     """A small but complete school, created through the service layer."""
     registry.load_modules()
     w = World()
@@ -160,6 +170,13 @@ def build_world(clock: FixedClock, *, branch_code: str = "MAIN") -> World:
             w.learners[key] = learner.id
             w.enrollments[key] = courses.enroll(ctx, EnrollmentCreate(
                 learner_id=learner.id, course_id=w.courses[course_key])).id
+            if issue_ll:
+                case = licence.create_case(ctx, CaseCreate(enrollment_id=w.enrollments[key],
+                                                           applied_on=LL_ISSUED_ON - timedelta(days=5)))
+                licence.issue_ll(ctx, case.id, IssueLLIn(ll_number=f"KL07/{pfx.upper()}/{i:04d}",
+                                                         ll_issue_date=LL_ISSUED_ON))
+                w.licence_cases[key] = case.id
+        progress.ensure_question_bank(ctx)
         s.commit()
     return w
 

@@ -15,8 +15,9 @@ class _LessonEvent(DomainEvent):
     enrollment_id: uuid.UUID
     instructor_id: uuid.UUID
     instructor_name: str
-    vehicle_id: uuid.UUID
-    vehicle_registration: str
+    vehicle_id: uuid.UUID | None          # None for theory/simulator lessons
+    vehicle_registration: str | None
+    lesson_type: str = "on_road"
     course_name: str
     starts_at: datetime
     ends_at: datetime
@@ -48,6 +49,8 @@ class LessonNoShow(_LessonEvent):
 def lesson_fields(lesson) -> dict:
     return dict(aggregate_id=lesson.id, learner_id=lesson.learner_id, enrollment_id=lesson.enrollment_id,
                 instructor_id=lesson.instructor_id, instructor_name=lesson.instructor.full_name,
-                vehicle_id=lesson.vehicle_id, vehicle_registration=lesson.vehicle.registration_number,
+                vehicle_id=lesson.vehicle_id,
+                vehicle_registration=lesson.vehicle.registration_number if lesson.vehicle else None,
+                lesson_type=lesson.lesson_type,
                 course_name=lesson.course.name, starts_at=lesson.starts_at, ends_at=lesson.ends_at,
                 pickup=lesson.pickup)

@@ -74,6 +74,7 @@ def test_seed_is_idempotent():
                     s.scalar(select(func.count()).select_from(AuditLog)))
     run()
     first = snapshot()
-    assert first[0] == 29  # 19 + 3 historical, 7 upcoming
+    # 19 Vikram + 3 Kiran + 2 Neha historical, 7 upcoming, 3 driving-test slots (Neha, Kiran, Vikram)
+    assert first[0] == 34
     run()
     assert snapshot() == first

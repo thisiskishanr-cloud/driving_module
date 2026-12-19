@@ -12,6 +12,13 @@ Booking pipeline (all inside one transaction):
        -> PostgreSQL exclusion constraints are the final arbiter for concurrent bookings
   7. update package counters, emit LessonBooked through the outbox
 Lock order everywhere: learner -> enrollment -> lesson.
+
+Lesson types: on_road (vehicle), theory / simulator (no vehicle, no pickup) and driving_test.
+Driving-test slots are reserved through `reserve_test_slot` (used by the licence module): they go
+through the same planner and the same exclusion constraints, so the test vehicle, the accompanying
+instructor and the learner are blocked like any lesson. They can only be released or closed
+through `release_test_slot` / `close_test_slot`, never through the ordinary cancel/complete calls.
+Modules above lessons can refuse bookings synchronously through `policies.register_booking_guard`.
 """
 from __future__ import annotations
 
@@ -31,9 +38,9 @@ from app.modules.courses import service as courses
 from app.modules.courses.models import Enrollment
 from app.modules.learners import service as learners
 from app.modules.learners.models import Learner
-from app.modules.lessons import rules
+from app.modules.lessons import policies, rules
 from app.modules.lessons.events import LessonBooked, LessonCancelled, LessonCompleted, LessonNoShow, lesson_fields
-from app.modules.lessons.models import ACTIVE_STATUSES, Instructor, Lesson, Vehicle
+from app.modules.lessons.models import ACTIVE_STATUSES, VEHICLE_FREE_LESSON_TYPES, Instructor, Lesson, Vehicle
 from app.modules.lessons.schemas import BookLessonIn, InstructorCreate, InstructorUpdate, VehicleCreate, VehicleUpdate
 
 
@@ -143,7 +150,8 @@ def load_day(ctx: Context, branch_id: uuid.UUID, day: date) -> DaySnapshot:
     for r in rows:
         b = rules.Busy(r.id, r.block_start, r.block_end)
         snap.busy_instructor[r.instructor_id].append(b)
-        snap.busy_vehicle[r.vehicle_id].append(b)
+        if r.vehicle_id is not None:
+            snap.busy_vehicle[r.vehicle_id].append(b)
         snap.busy_learner[r.learner_id].append(b)
     return snap
 
@@ -152,7 +160,7 @@ def load_day(ctx: Context, branch_id: uuid.UUID, day: date) -> DaySnapshot:
 class Plan:
     window: rules.Window
     instructor: Instructor
-    vehicle: Vehicle
+    vehicle: Vehicle | None     # None for theory/simulator lessons
     note: str | None
 
 
@@ -164,10 +172,14 @@ def _conflict(code: str, what: str, busy: rules.Busy) -> rules.Violation:
 
 
 def plan_slot(snap: DaySnapshot, *, enrollment: Enrollment, starts_at: datetime, pickup: bool,
-              instructor_id: uuid.UUID | None = None, vehicle_id: uuid.UUID | None = None) -> Plan:
-    """Choose (or validate) instructor and vehicle for one slot. Raises DomainError on refusal."""
+              instructor_id: uuid.UUID | None = None, vehicle_id: uuid.UUID | None = None,
+              minutes: int | None = None, needs_vehicle: bool = True) -> Plan:
+    """Choose (or validate) instructor and vehicle for one slot. Raises DomainError on refusal.
+
+    `minutes` overrides the course's lesson length (driving tests); `needs_vehicle=False` plans an
+    instructor only (theory/simulator)."""
     course, learner = enrollment.course, enrollment.learner
-    w = rules.lesson_window(starts_at, course.lesson_minutes, pickup)
+    w = rules.lesson_window(starts_at, minutes or course.lesson_minutes, pickup)
     if v := rules.check_operating_hours(w):
         raise v.error()
     if b := rules.find_overlap(snap.busy_learner[learner.id], w):
@@ -217,6 +229,8 @@ def plan_slot(snap: DaySnapshot, *, enrollment: Enrollment, starts_at: datetime,
             return _conflict("SLOT_CONFLICT_VEHICLE", v_.registration_number, b)
         return None
 
+    if not needs_vehicle:
+        return Plan(w, instr, None, note)
     if vehicle_id is not None:
         vehicle = next((v_ for v_ in snap.vehicles if v_.id == vehicle_id), None)
         if vehicle is None:
@@ -267,7 +281,8 @@ def _lock_learner(ctx: Context, learner_id: uuid.UUID) -> None:
     ctx.db.execute(select(Learner.id).where(Learner.id == learner_id).with_for_update())
 
 
-def book_lesson(ctx: Context, data: BookLessonIn) -> tuple[Lesson, str | None]:
+def book_lesson(ctx: Context, data: BookLessonIn, *, trial: bool = False) -> tuple[Lesson, str | None]:
+    """`trial` is set only by server code (enquiries' prospect trial drive), never by an API body."""
     ctx.require("lessons.book")
     probe = courses.get_enrollment(ctx, data.enrollment_id)          # applies learner record rule
     _lock_learner(ctx, probe.learner_id)
@@ -280,24 +295,31 @@ def book_lesson(ctx: Context, data: BookLessonIn) -> tuple[Lesson, str | None]:
         raise v.error()
     if v := rules.check_operating_hours(rules.lesson_window(starts_at, enrollment.course.lesson_minutes, False)):
         raise v.error()
+    policies.run_booking_guards(ctx, policies.BookingRequest(
+        learner_id=enrollment.learner_id, enrollment_id=enrollment.id,
+        course_vehicle_type=enrollment.course.vehicle_type, lesson_type=data.lesson_type,
+        starts_at=starts_at, trial=trial))
     if v := _check_caps(ctx, enrollment, starts_at):
         raise v.error()
 
     snap = load_day(ctx, enrollment.branch_id, ist_date(starts_at))
     plan = plan_slot(snap, enrollment=enrollment, starts_at=starts_at, pickup=data.pickup,
-                     instructor_id=data.instructor_id, vehicle_id=data.vehicle_id)
+                     instructor_id=data.instructor_id, vehicle_id=data.vehicle_id,
+                     needs_vehicle=data.lesson_type not in VEHICLE_FREE_LESSON_TYPES)
     pricing = courses.price_next_lesson(enrollment)
     course = enrollment.course
     lesson = Lesson(
         branch_id=enrollment.branch_id, enrollment_id=enrollment.id, learner_id=enrollment.learner_id,
-        course_id=course.id, instructor_id=plan.instructor.id, vehicle_id=plan.vehicle.id,
+        course_id=course.id, instructor_id=plan.instructor.id,
+        vehicle_id=plan.vehicle.id if plan.vehicle else None, lesson_type=data.lesson_type,
         vehicle_type=course.vehicle_type, instructor_gender=plan.instructor.gender,
         requires_woman_instructor=enrollment.learner.requires_woman_instructor,
         starts_at=plan.window.starts_at, ends_at=plan.window.ends_at, duration_minutes=course.lesson_minutes,
         block_start=plan.window.block_start, block_end=plan.window.block_end,
         pickup=data.pickup, pickup_address=data.pickup_address, status="scheduled",
         covered_by_package=pricing.covered_by_package, is_extra=pricing.is_extra, price_paise=pricing.price_paise,
-        consumed=False, refunded=False, flags=["EXTRA_LESSON"] if pricing.is_extra else [])
+        consumed=False, refunded=False,
+        flags=(["EXTRA_LESSON"] if pricing.is_extra else []) + (["TRIAL"] if trial else []))
     try:
         with ctx.db.begin_nested():
             ctx.db.add(lesson)
@@ -357,12 +379,22 @@ def list_lessons(ctx: Context, *, day_from: date | None = None, day_to: date | N
     return ctx.db.scalars(q.order_by(Lesson.starts_at).limit(limit)).all()
 
 
-def _lock_for_transition(ctx: Context, lesson_id: uuid.UUID) -> tuple[Lesson, Enrollment]:
-    """Lock enrollment then lesson (global lock order), re-reading the lesson under lock."""
+def _lock_for_transition(ctx: Context, lesson_id: uuid.UUID, *, test_slot: bool = False
+                         ) -> tuple[Lesson, Enrollment]:
+    """Lock enrollment then lesson (global lock order), re-reading the lesson under lock.
+
+    Driving-test slots belong to the licence workflow: the ordinary cancel/complete/no-show calls
+    refuse them (`test_slot=False`), and the test-slot calls refuse ordinary lessons."""
     probe = get_lesson(ctx, lesson_id)
     enrollment = ctx.db.scalar(select(Enrollment).where(Enrollment.id == probe.enrollment_id)
                                .with_for_update(of=Enrollment).execution_options(populate_existing=True))
     lesson = get_lesson(ctx, lesson_id, for_update=True)
+    if (lesson.lesson_type == "driving_test") != test_slot:
+        if test_slot:
+            raise RuleViolation("NOT_A_TEST_SLOT", "This lesson is not a driving-test slot.")
+        raise RuleViolation("TEST_SLOT_MANAGED_BY_LICENCE",
+                            "Driving-test slots are rebooked or closed from the licence case, not here.",
+                            details={"lesson_id": str(lesson.id)})
     if lesson.status != "scheduled":
         raise RuleViolation("INVALID_STATE_TRANSITION", f"Lesson is already {lesson.status}.",
                             details={"status": lesson.status})
@@ -371,7 +403,11 @@ def _lock_for_transition(ctx: Context, lesson_id: uuid.UUID) -> tuple[Lesson, En
 
 def cancel_lesson(ctx: Context, lesson_id: uuid.UUID, reason: str | None = None) -> Lesson:
     ctx.require("lessons.cancel")
-    lesson, enrollment = _lock_for_transition(ctx, lesson_id)
+    return _cancel(ctx, lesson_id, reason, test_slot=False)
+
+
+def _cancel(ctx: Context, lesson_id: uuid.UUID, reason: str | None, *, test_slot: bool) -> Lesson:
+    lesson, enrollment = _lock_for_transition(ctx, lesson_id, test_slot=test_slot)
     now = ctx.now  # server clock only
     outcome = rules.cancellation_outcome(lesson.starts_at, now)
     if outcome == "not_cancellable":
@@ -392,9 +428,11 @@ def cancel_lesson(ctx: Context, lesson_id: uuid.UUID, reason: str | None = None)
     return lesson
 
 
-def _finish(ctx: Context, lesson_id: uuid.UUID, *, no_show: bool, notes: str | None) -> Lesson:
-    ctx.require("lessons.complete")
-    lesson, enrollment = _lock_for_transition(ctx, lesson_id)
+def _finish(ctx: Context, lesson_id: uuid.UUID, *, no_show: bool, notes: str | None,
+            test_slot: bool = False) -> Lesson:
+    if not test_slot:
+        ctx.require("lessons.complete")
+    lesson, enrollment = _lock_for_transition(ctx, lesson_id, test_slot=test_slot)
     now = ctx.now
     if now < lesson.starts_at:
         raise RuleViolation("LESSON_NOT_STARTED", "A lesson can be closed only after its start time.",
@@ -422,13 +460,66 @@ def mark_no_show(ctx: Context, lesson_id: uuid.UUID, notes: str | None = None) -
 
 
 # =========================================================================================
+# Driving-test slots (used by the licence module)
+# =========================================================================================
+def reserve_test_slot(ctx: Context, *, enrollment_id: uuid.UUID, starts_at: datetime, minutes: int,
+                      vehicle_id: uuid.UUID, instructor_id: uuid.UUID | None = None) -> Lesson:
+    """Reserve the RTO test slot as a `driving_test` lesson on the given vehicle.
+
+    Same planner and same exclusion constraints as a lesson, so the vehicle, the accompanying
+    instructor and the learner cannot be double-booked. No caps, no package lesson, no price."""
+    ctx.require("lessons.reserve_test")
+    probe = courses.get_enrollment(ctx, enrollment_id)
+    _lock_learner(ctx, probe.learner_id)
+    enrollment = courses.get_enrollment(ctx, enrollment_id, for_update=True)
+    if enrollment.status != "active":
+        raise RuleViolation("ENROLLMENT_NOT_ACTIVE", f"Enrollment is {enrollment.status}.")
+    starts_at = to_utc(starts_at)
+    if v := rules.check_start(starts_at, ctx.now):
+        raise v.error()
+    snap = load_day(ctx, enrollment.branch_id, ist_date(starts_at))
+    plan = plan_slot(snap, enrollment=enrollment, starts_at=starts_at, pickup=False, minutes=minutes,
+                     instructor_id=instructor_id, vehicle_id=vehicle_id)
+    course = enrollment.course
+    lesson = Lesson(
+        branch_id=enrollment.branch_id, enrollment_id=enrollment.id, learner_id=enrollment.learner_id,
+        course_id=course.id, instructor_id=plan.instructor.id, vehicle_id=plan.vehicle.id,
+        lesson_type="driving_test", vehicle_type=course.vehicle_type, instructor_gender=plan.instructor.gender,
+        requires_woman_instructor=enrollment.learner.requires_woman_instructor,
+        starts_at=plan.window.starts_at, ends_at=plan.window.ends_at, duration_minutes=minutes,
+        block_start=plan.window.block_start, block_end=plan.window.block_end,
+        pickup=False, pickup_address=None, status="scheduled", covered_by_package=False, is_extra=False,
+        price_paise=0, consumed=False, refunded=False, flags=["DRIVING_TEST"])
+    try:
+        with ctx.db.begin_nested():
+            ctx.db.add(lesson)
+            ctx.db.flush()
+    except IntegrityError as exc:
+        raise translate_integrity_error(exc) from None
+    ctx.emit(LessonBooked(**lesson_fields(lesson), is_extra=False, price_paise=0))
+    return lesson
+
+
+def release_test_slot(ctx: Context, lesson_id: uuid.UUID, reason: str) -> Lesson:
+    """Free a reserved test slot (test rescheduled or case withdrawn)."""
+    ctx.require("lessons.reserve_test")
+    return _cancel(ctx, lesson_id, reason, test_slot=True)
+
+
+def close_test_slot(ctx: Context, lesson_id: uuid.UUID, *, attended: bool, notes: str | None = None) -> Lesson:
+    """Close the test slot once the result is recorded: completed if the learner sat the test."""
+    ctx.require("lessons.reserve_test")
+    return _finish(ctx, lesson_id, no_show=not attended, notes=notes, test_slot=True)
+
+
+# =========================================================================================
 # Availability search
 # =========================================================================================
 @dataclass(frozen=True)
 class Slot:
     starts_at: datetime
     instructor: Instructor
-    vehicle: Vehicle
+    vehicle: Vehicle | None
     note: str | None
 
 

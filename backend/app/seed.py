@@ -4,7 +4,8 @@ Everything is created THROUGH THE SERVICE LAYER, so seed data obeys exactly the 
 as user input (no rule bypass). Historical lessons are booked and completed with a
 back-dated FixedClock. Natural keys make re-runs no-ops:
   branch code, user email, course code, vehicle registration, instructor licence number,
-  learner phone; lessons are seeded only for learners that have none yet.
+  learner phone; lessons are seeded only for learners that have none yet; licence cases are keyed
+  on the enrollment; skill ratings on the lesson; practice attempts only for learners with none.
 """
 from __future__ import annotations
 
@@ -18,7 +19,7 @@ from app.core.context import Context
 from app.core.db import SessionLocal
 from app.core.models import Branch, User
 from app.core.money import rupees
-from app.core.principal import Role
+from app.core.principal import Principal, Role
 from app.core.timeutil import FixedClock, SystemClock, ist_date, ist_datetime
 from app.modules.courses import service as courses
 from app.modules.courses.models import Course, Enrollment
@@ -36,6 +37,13 @@ from app.modules.learners.schemas import LearnerCreate
 from app.modules.lessons import service as lessons
 from app.modules.lessons.models import Instructor, Lesson, Vehicle
 from app.modules.lessons.schemas import BookLessonIn, InstructorCreate, VehicleCreate
+from app.modules.licence import service as licence
+from app.modules.licence.models import LicenceCase
+from app.modules.licence.schemas import BookTestIn, CaseCreate, IssueLLIn, RecordResultIn
+from app.modules.progress import service as progress
+from app.modules.progress.models import SKILLS, PracticeAttempt, SkillRating
+from app.modules.progress.rules import applicable_skills
+from app.modules.progress.schemas import SkillRatingIn
 
 log = logging.getLogger("firstgear.seed")
 DEMO_PASSWORD = "FirstGear@123"
@@ -108,6 +116,110 @@ def _history(db, branch_id, enrollment: Enrollment, day: date, at: time, outcome
         lessons.complete_lesson(after, lesson.id, "Good progress")
 
 
+# Learner's licence issue dates, in days before today. They are chosen so the Kanban shows every column:
+#   Aisha/Arjun wait out the 30 days, Priya's test window is open, Vikram's LL expires in ~18 days with a
+#   test booked, Kiran failed last week (retest flow), Neha passed (verified), Karthik has only applied.
+LL_ISSUED_DAYS_AGO = {"Aisha Rahman": 12, "Arjun Das": 20, "Priya Varghese": 45, "Vikram Iyer": 165,
+                      "Neha Thomas": 100, "Kiran Joseph": 60}
+
+
+def _as(db, branch_id, user_id, role: Role, clock) -> Context:
+    return Context(db, Principal(user_id=user_id, role=role, branch_id=branch_id), clock)
+
+
+def _seed_learner_licences(db, branch_id, today: date, enrollment_of: dict[str, Enrollment]) -> None:
+    """Before any lesson: on-road lessons need a valid learner's licence."""
+    ctx = Context.system(db, branch_id)
+    for i, (name, days_ago) in enumerate(LL_ISSUED_DAYS_AGO.items()):
+        enrollment = enrollment_of[name]
+        if db.scalar(select(LicenceCase.id).where(LicenceCase.enrollment_id == enrollment.id)):
+            continue
+        issued = today - timedelta(days=days_ago)
+        case = licence.create_case(ctx, CaseCreate(enrollment_id=enrollment.id, applied_on=issued - timedelta(days=7),
+                                                   application_number=f"KL07-LL-{issued:%Y}-{4100 + i}"))
+        licence.issue_ll(ctx, case.id, IssueLLIn(ll_number=f"KL07/{issued:%Y}/00{4100 + i}", ll_issue_date=issued))
+
+
+def _rating_for(name: str, k: int, n: int, vehicle_type: str) -> dict:
+    """Instructor scores that improve over the course; each learner has their own strengths."""
+    offsets = {
+        "Vikram Iyer": {"clutch": 0.3, "brake": 0.5, "steering": 0.4, "hill_start": -0.2, "parking": -0.4,
+                        "road_awareness": 0.1},
+        "Kiran Joseph": {"brake": 0.6, "steering": 0.4, "hill_start": -1.2, "parking": -1.4, "road_awareness": 0.0},
+        "Neha Thomas": {s: 1.2 for s in SKILLS},
+    }[name]
+    progress_made = 3 * k / max(1, n - 1) if name == "Vikram Iyer" else 0.6 * k
+    scores = {s: None for s in SKILLS}
+    for skill in applicable_skills(vehicle_type):
+        scores[skill] = max(1, min(5, int(2 + progress_made + offsets.get(skill, 0) + 0.5)))
+    return scores
+
+
+def _seed_progress(db, branch_id, now, enrollment_of: dict[str, Enrollment]) -> None:
+    # Skill ratings: entered as the instructor who taught each completed lesson.
+    for name in ("Vikram Iyer", "Kiran Joseph", "Neha Thomas"):
+        learner_id = enrollment_of[name].learner_id
+        done = db.scalars(select(Lesson).where(Lesson.learner_id == learner_id, Lesson.status == "completed",
+                                               Lesson.lesson_type == "on_road").order_by(Lesson.starts_at)).all()
+        for k, lesson in enumerate(done):
+            if db.scalar(select(SkillRating.id).where(SkillRating.lesson_id == lesson.id)):
+                continue
+            instructor = db.get(Instructor, lesson.instructor_id)
+            ctx = _as(db, branch_id, instructor.user_id, Role.instructor, SystemClock())
+            progress.rate_lesson(ctx, SkillRatingIn(lesson_id=lesson.id, **_rating_for(name, k, len(done),
+                                                                                        lesson.vehicle_type)))
+    # Practice tests: (days ago, share answered correctly), taken by the learner themselves.
+    plan = {"Vikram Iyer": [(5, 0.6), (2, 0.87)], "Kiran Joseph": [(4, 0.47)], "Priya Varghese": [(1, 0.73)]}
+    for name, attempts in plan.items():
+        learner = db.get(Learner, enrollment_of[name].learner_id)
+        if db.scalar(select(PracticeAttempt.id).where(PracticeAttempt.learner_id == learner.id)):
+            continue
+        for days_ago, share in attempts:
+            started = now - timedelta(days=days_ago)
+            attempt = progress.start_attempt(_as(db, branch_id, learner.user_id, Role.learner, FixedClock(started)))
+            later = _as(db, branch_id, learner.user_id, Role.learner, FixedClock(started + timedelta(minutes=7)))
+            qs = progress.attempt_questions(later, attempt)
+            right = round(share * len(qs))
+            answers = [q.correct_index if i < right else (q.correct_index + 1) % len(q.options)
+                       for i, q in enumerate(qs)]
+            progress.submit_attempt(later, attempt.id, answers)
+
+
+def _seed_tests(db, branch_id, today: date, enrollment_of: dict[str, Enrollment], staff: dict[str, User]) -> None:
+    def case_of(name: str) -> LicenceCase:
+        return db.scalar(select(LicenceCase).where(LicenceCase.enrollment_id == enrollment_of[name].id))
+
+    office, owner = staff["office"], staff["owner"]
+
+    def as_office(clock):
+        return _as(db, branch_id, office.id, Role.office, clock)
+
+    # Neha: tested 50 days ago, pass recorded by the office, verified by the owner the next day.
+    neha = case_of("Neha Thomas")
+    if neha.status == "ll_issued":
+        test_day = today - timedelta(days=50)
+        _, attempt = licence.book_test(as_office(FixedClock(ist_datetime(test_day - timedelta(days=5), time(9)))),
+                                       neha.id, BookTestIn(starts_at=ist_datetime(test_day, time(9))))
+        licence.record_result(as_office(FixedClock(ist_datetime(test_day, time(12)))), attempt.id,
+                              RecordResultIn(result="pass", document_reference="RTO-EKM/DT/2026/88412"))
+        licence.verify_pass(_as(db, branch_id, owner.id, Role.owner, FixedClock(ist_datetime(test_day, time(17)))),
+                            attempt.id, "KL07 20260012345")
+    # Kiran: failed three days ago -> extra-lesson suggestion, retest allowed after 7 days.
+    kiran = case_of("Kiran Joseph")
+    if kiran.status == "ll_issued":
+        test_day = today - timedelta(days=3)
+        _, attempt = licence.book_test(as_office(FixedClock(ist_datetime(test_day - timedelta(days=1), time(8)))),
+                                       kiran.id, BookTestIn(starts_at=ist_datetime(test_day, time(9))))
+        licence.record_result(as_office(FixedClock(ist_datetime(test_day, time(12)))), attempt.id,
+                              RecordResultIn(result="fail", document_reference="RTO-EKM/DT/2026/90127",
+                                             notes="Failed the 'H' track: stalled on the incline, touched a pole."))
+    # Vikram: test booked in five days on his practised car; his LL expires in about 18 days.
+    vikram = case_of("Vikram Iyer")
+    if vikram.status == "ll_issued":
+        licence.book_test(as_office(SystemClock()), vikram.id,
+                          BookTestIn(starts_at=ist_datetime(today + timedelta(days=5), time(11))))
+
+
 def run() -> None:
     logging.basicConfig(level=logging.INFO)
     registry.load_modules()
@@ -121,8 +233,9 @@ def run() -> None:
             db.flush()
         ctx = Context.system(db, branch.id)
 
-        _user(ctx, "owner@firstgear.in", "Lakshmi Pillai", Role.owner)
-        _user(ctx, "office@firstgear.in", "Sanjay Kumar", Role.office)
+        staff = {"owner": _user(ctx, "owner@firstgear.in", "Lakshmi Pillai", Role.owner),
+                 "office": _user(ctx, "office@firstgear.in", "Sanjay Kumar", Role.office)}
+        progress.ensure_question_bank(ctx)
 
         course_by_code = {}
         for c in COURSES:
@@ -130,11 +243,11 @@ def run() -> None:
             course_by_code[c["code"]] = course or courses.create_course(ctx, CourseCreate(**c))
 
         for i, (name, email, gender, teaches, (s, e), off) in enumerate(INSTRUCTORS):
-            licence = f"KL-INS-2019-{1001 + i}"
-            if db.scalar(select(Instructor).where(Instructor.licence_number == licence)) is None:
+            ins_licence = f"KL-INS-2019-{1001 + i}"
+            if db.scalar(select(Instructor).where(Instructor.licence_number == ins_licence)) is None:
                 user = _user(ctx, email, name, Role.instructor)
                 lessons.create_instructor(ctx, InstructorCreate(
-                    full_name=name, phone=f"+91 94470 0000{i + 1}", gender=gender, licence_number=licence,
+                    full_name=name, phone=f"+91 94470 0000{i + 1}", gender=gender, licence_number=ins_licence,
                     licence_expires_on=today + timedelta(days=400 + 90 * i), teaches=teaches,
                     shift_start=s, shift_end=e, weekly_off=off, user_id=user.id))
 
@@ -164,6 +277,8 @@ def run() -> None:
             return bool(db.scalar(select(func.count()).select_from(Lesson)
                                   .where(Lesson.learner_id == enrollment_of[name].learner_id)))
 
+        _seed_learner_licences(db, branch.id, today, enrollment_of)
+
         # --- history (back-dated through the same service) --------------------------------
         if not has_lessons("Vikram Iyer"):
             # 18 completed + 1 no-show = 19 of 20 consumed; tomorrow's lesson is his last covered one,
@@ -171,6 +286,10 @@ def run() -> None:
             for k in range(19):
                 _history(db, branch.id, enrollment_of["Vikram Iyer"], today - timedelta(days=26 - k), time(10, 0),
                          "no_show" if k == 7 else "completed")
+        if not has_lessons("Neha Thomas"):
+            for days_ago in (60, 58):          # refresher lessons before her RTO test
+                _history(db, branch.id, enrollment_of["Neha Thomas"], today - timedelta(days=days_ago), time(10, 0),
+                         "completed")
         if not has_lessons("Kiran Joseph"):
             for days_ago, outcome in ((6, "completed"), (4, "late_cancel"), (2, "completed")):
                 _history(db, branch.id, enrollment_of["Kiran Joseph"], today - timedelta(days=days_ago), time(13, 0),
@@ -195,6 +314,10 @@ def run() -> None:
             if fresh[name]:
                 day = tomorrow + timedelta(days=1) if (name, at) == ("Priya Varghese", time(17, 0)) else tomorrow
                 _book(db, branch.id, clock, enrollment_of[name], day, at, **kw)
+
+        # --- skill ratings, practice tests, RTO tests --------------------------------------
+        _seed_progress(db, branch.id, now, enrollment_of)
+        _seed_tests(db, branch.id, today, enrollment_of, staff)
 
         # --- WhatsApp-style enquiries across the pipeline -------------------------------
         seed_enquiries = [
@@ -289,6 +412,16 @@ def run() -> None:
                 enquiries.transition_status(
                     ctx, enq.id, TransitionStatusIn(status="lost", lost_reason=lost_reason)
                 )
+
+        # Karthik joined from an enquiry and has just applied for his learner's licence.
+        karthik = db.scalar(select(Learner).where(Learner.full_name == "Karthik Pillai"))
+        if karthik is not None:
+            for enrollment in db.scalars(select(Enrollment).where(Enrollment.learner_id == karthik.id)).all():
+                if (not enrollment.course.code.startswith("TRIAL_") and not db.scalar(
+                        select(LicenceCase.id).where(LicenceCase.enrollment_id == enrollment.id))):
+                    licence.create_case(ctx, CaseCreate(enrollment_id=enrollment.id,
+                                                        applied_on=today - timedelta(days=2),
+                                                        application_number="KL07-LL-2026-4188"))
 
         db.commit()
     log.info("seed complete (demo password for every account: %s)", DEMO_PASSWORD)

@@ -33,7 +33,10 @@ def _notify(ctx: Context, env: EventEnvelope, kind: str, title: str, body: str) 
 
 def on_lesson_booked(ctx: Context, env: EventEnvelope) -> None:
     p = env.payload
-    body = f"{p['course_name']} lesson with {p['instructor_name']} on {_when(p)} ({p['vehicle_registration']})."
+    kind = {"theory": "theory class", "simulator": "simulator session", "driving_test": "driving test slot"}.get(
+        p.get("lesson_type", "on_road"), "lesson")
+    vehicle = f" ({p['vehicle_registration']})" if p.get("vehicle_registration") else ""
+    body = f"{p['course_name']} {kind} with {p['instructor_name']} on {_when(p)}{vehicle}."
     if p.get("pickup"):
         body += " Pickup from your address."
     if p.get("is_extra"):

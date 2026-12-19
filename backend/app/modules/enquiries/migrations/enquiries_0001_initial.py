@@ -100,7 +100,8 @@ def upgrade() -> None:
         sa.Column("collected_at", sa.DateTime(timezone=True)),
         sa.Column("notes", sa.Text),
         sa.UniqueConstraint("learner_id", "doc_type", name="uq_learner_documents_learner_id_doc_type"),
-        sa.CheckConstraint("doc_type IN ('id_proof','address_proof','photos')", name="ck_learner_documents_doc_type_valid"),
+        sa.CheckConstraint("doc_type IN ('id_proof','address_proof','photos')",
+                           name="ck_learner_documents_doc_type_valid"),
         sa.CheckConstraint("status IN ('pending','collected')", name="ck_learner_documents_status_valid"),
         sa.CheckConstraint(
             "(status = 'collected') = (collected_at IS NOT NULL)",
