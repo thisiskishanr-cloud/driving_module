@@ -325,6 +325,7 @@ export interface ProgressSummary {
   ratings: SkillRating[];
   attempts: AttemptSummary[];
   readiness: Readiness;
+  reports?: LearnerReport[];
 }
 
 export interface AttemptQuestion {

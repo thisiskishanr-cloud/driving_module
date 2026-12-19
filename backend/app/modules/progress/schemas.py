@@ -116,15 +116,6 @@ class SubmitAttemptIn(Schema):
     answers: list[int | None] = Field(description="Chosen option index per question, in the attempt's order")
 
 
-class ProgressSummaryOut(OutSchema):
-    learner_id: uuid.UUID
-    learner_name: str
-    vehicle_type: str
-    ratings: list[SkillRatingOut]
-    attempts: list[AttemptSummaryOut]
-    readiness: dict[str, Any]
-
-
 ReportSkillLevel = Literal["needs_improvement", "average", "good", "excellent"]
 ReportStatus = Literal["draft", "submitted"]
 
@@ -200,3 +191,13 @@ class LearnerReportOut(OutSchema):
     submitted_at: UTCDateTime | None
     created_at: UTCDateTime
     updated_at: UTCDateTime
+
+
+class ProgressSummaryOut(OutSchema):
+    learner_id: uuid.UUID
+    learner_name: str
+    vehicle_type: str
+    ratings: list[SkillRatingOut]
+    attempts: list[AttemptSummaryOut]
+    readiness: dict[str, Any]
+    reports: list[LearnerReportOut] = Field(default_factory=list)

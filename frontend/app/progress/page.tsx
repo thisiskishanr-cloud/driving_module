@@ -140,8 +140,75 @@ function SummaryView({ s }: { s: ProgressSummary }) {
           <SkillChart readiness={s.readiness} />
         </div>
         <RatingsTable ratings={s.ratings} />
+        <SubmittedReportsList reports={s.reports ?? []} />
       </div>
       <ReadinessPanel r={s.readiness} attempts={s.attempts} />
+    </div>
+  );
+}
+
+function SubmittedReportsList({ reports }: { reports: LearnerReport[] }) {
+  return (
+    <div className="rounded-[20px] bg-card p-5 shadow-soft space-y-3">
+      <div className="flex items-baseline justify-between gap-2">
+        <h2 className="text-base font-semibold text-ink">Instructor Learner Reports</h2>
+        <span className="text-xs text-ink-muted">{reports.length} report{reports.length === 1 ? "" : "s"}</span>
+      </div>
+      {reports.length === 0 ? (
+        <p className="text-xs text-ink-muted">No instructor learner reports submitted yet.</p>
+      ) : (
+        <div className="space-y-3">
+          {reports.map((r) => (
+            <div key={r.id} className="rounded-[14px] border border-line bg-cream/30 p-3.5 text-xs space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-semibold text-ink">
+                    {r.lesson_date ? r.lesson_date : istDate(r.created_at)}
+                  </span>
+                  {r.lesson_type && (
+                    <span className="rounded-full bg-cream px-2 py-0.5 text-[11px] font-medium text-ink-muted">
+                      {LESSON_TYPE_LABEL[r.lesson_type as keyof typeof LESSON_TYPE_LABEL] ?? r.lesson_type}
+                    </span>
+                  )}
+                  {r.overall_rating != null && (
+                    <span className="rounded-full bg-sky px-2 py-0.5 text-[11px] font-semibold text-ink">
+                      Overall: {r.overall_rating}/5
+                    </span>
+                  )}
+                  {r.learning_progress && (
+                    <span className="rounded-full bg-mint px-2 py-0.5 text-[11px] font-semibold text-ink">
+                      {r.learning_progress}
+                    </span>
+                  )}
+                </div>
+                <span className="text-ink-muted">
+                  {r.submitted_at ? `Submitted ${istDate(r.submitted_at)}` : istDate(r.updated_at)} · {r.instructor_name}
+                </span>
+              </div>
+              {Object.keys(r.skill_assessments ?? {}).length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {REPORT_SKILLS.map((sk) => {
+                    const val = r.skill_assessments[sk.key];
+                    if (!val) return null;
+                    const label = REPORT_SKILL_LEVELS.find((l) => l.value === val)?.label ?? val;
+                    return (
+                      <span key={sk.key} className="rounded-full border border-line bg-card px-2 py-0.5">
+                        {sk.label}: <strong>{label}</strong>
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
+              {r.strengths && <div><strong>Performed well:</strong> {r.strengths}</div>}
+              {r.improvement_areas && <div><strong>Needs improvement:</strong> {r.improvement_areas}</div>}
+              {r.observed_difficulties && <div><strong>Observed difficulties:</strong> {r.observed_difficulties}</div>}
+              {r.additional_practice_skills && <div><strong>Additional practice:</strong> {r.additional_practice_skills}</div>}
+              {r.next_lesson_recommendations && <div><strong>Next lesson:</strong> {r.next_lesson_recommendations}</div>}
+              {r.instructor_remarks && <div><strong>Remarks:</strong> {r.instructor_remarks}</div>}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -519,6 +586,7 @@ function InstructorRatings() {
       setSelected(null);
       setScores({});
       setComment("");
+      setReportSuccess("Lesson progress rating saved.");
       await loadBase();
       if (learnerId) await loadLearnerReports(learnerId);
     } catch (e) {
@@ -1086,6 +1154,8 @@ function InstructorRatings() {
                 </div>
               </div>
             </div>
+
+            <ErrorBox error={error} />
 
             <div className="flex flex-wrap justify-end gap-2 pt-2">
               <button
