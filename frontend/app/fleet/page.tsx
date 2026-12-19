@@ -174,7 +174,7 @@ export default function FleetPage() {
           </div>
           <aside>
             {selected ? (
-              <VehiclePanel key={selected.id} v={selected} staff={staff} onChanged={load} onClose={() => setSelectedId(null)} />
+              <VehiclePanel key={selected.id} v={selected} staff={staff} refreshKey={refreshKey} onChanged={load} onClose={() => setSelectedId(null)} />
             ) : (
               <div className="rounded-[20px] border border-dashed border-line bg-card/60 p-5 text-sm text-ink-muted">
                 <div className={label}>Vehicle record</div>
@@ -257,7 +257,7 @@ function VehicleTile({ v, active, onSelect }: { v: VehicleCard; active: boolean;
   );
 }
 
-function VehiclePanel({ v, staff, onChanged, onClose }: { v: VehicleCard; staff: boolean; onChanged: () => void; onClose: () => void }) {
+function VehiclePanel({ v, staff, refreshKey, onChanged, onClose }: { v: VehicleCard; staff: boolean; refreshKey: number; onChanged: () => void; onClose: () => void }) {
   const [fuel, setFuel] = useState<FuelLog[]>([]);
   const [affected, setAffected] = useState<AffectedLesson[] | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -272,7 +272,7 @@ function VehiclePanel({ v, staff, onChanged, onClose }: { v: VehicleCard; staff:
   useEffect(() => {
     loadFuel();
     if (staff && broken) loadAffected();
-  }, [loadFuel, loadAffected, staff, broken]);
+  }, [loadFuel, loadAffected, staff, broken, refreshKey]);
 
   async function post(path: string, body: object, after?: () => void) {
     setBusy(true);
@@ -367,9 +367,22 @@ function VehiclePanel({ v, staff, onChanged, onClose }: { v: VehicleCard; staff:
                   <div className="font-medium text-ink">
                     {istDate(f.filled_at)} · {f.litres} l · {f.odometer_km.toLocaleString("en-IN")} km
                   </div>
-                  {f.anomaly && <div className="mt-0.5 text-[11px] text-ink-muted">{f.anomaly_reason}</div>}
+                  {f.anomaly_reason && <div className="mt-0.5 text-[11px] text-ink-muted">{f.anomaly_reason}</div>}
+                  {f.queue_status === "resolved" && (
+                    <div className="mt-0.5 text-[11px] font-semibold text-ink">
+                      Resolved{f.queue_resolution ? `: ${f.queue_resolution}` : ""}
+                    </div>
+                  )}
                 </div>
-                <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold text-ink ${f.anomaly ? "bg-rose" : f.km_per_litre ? "bg-mint" : "bg-cream-dark"}`}>
+                <span
+                  className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold text-ink ${
+                    f.anomaly && f.queue_status !== "resolved"
+                      ? "bg-rose"
+                      : f.km_per_litre
+                        ? "bg-mint"
+                        : "bg-cream-dark"
+                  }`}
+                >
                   {f.km_per_litre ? `${f.km_per_litre} km/l` : "first fill"}
                 </span>
               </li>

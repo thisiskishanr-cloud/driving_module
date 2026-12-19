@@ -117,6 +117,8 @@ class FuelLogOut(OutSchema):
     km_per_litre: Decimal | None
     anomaly: bool
     anomaly_reason: str | None
+    queue_status: str | None = None
+    queue_resolution: str | None = None
 
 
 class CandidateOut(OutSchema):

@@ -354,6 +354,15 @@ def fuel_logs(ctx: Context, vehicle_id: uuid.UUID, limit: int = 50) -> list[Fuel
                                .order_by(FuelLog.odometer_km.desc()).limit(limit)).all())
 
 
+def fuel_queue_items(ctx: Context, logs: list[FuelLog]) -> dict[uuid.UUID, OfficeQueueItem]:
+    keys = [f"fuel:{lg.id}" for lg in logs if lg.anomaly]
+    if not keys:
+        return {}
+    items = ctx.db.scalars(select(OfficeQueueItem).where(OfficeQueueItem.dedupe_key.in_(keys))).all()
+    by_key = {it.dedupe_key: it for it in items}
+    return {lg.id: by_key[f"fuel:{lg.id}"] for lg in logs if f"fuel:{lg.id}" in by_key}
+
+
 # =========================================================================================
 # Fuel log
 # =========================================================================================

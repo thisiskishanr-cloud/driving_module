@@ -562,6 +562,8 @@ export interface FuelLog {
   km_per_litre: string | null;
   anomaly: boolean;
   anomaly_reason: string | null;
+  queue_status?: string | null;
+  queue_resolution?: string | null;
 }
 
 export interface Candidate {

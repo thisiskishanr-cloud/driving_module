@@ -94,7 +94,28 @@ def record_service(vehicle_id: uuid.UUID, body: ServiceIn, ctx: Context = Depend
 
 @router.get("/vehicles/{vehicle_id}/fuel", response_model=list[FuelLogOut])
 def list_fuel(vehicle_id: uuid.UUID, ctx: Context = Depends(get_ctx)):
-    return service.fuel_logs(ctx, vehicle_id)
+    logs = service.fuel_logs(ctx, vehicle_id)
+    q_by_log = service.fuel_queue_items(ctx, logs)
+    out = []
+    for lg in logs:
+        item = q_by_log.get(lg.id)
+        out.append(
+            FuelLogOut(
+                id=lg.id,
+                vehicle_id=lg.vehicle_id,
+                filled_at=lg.filled_at,
+                litres=lg.litres,
+                odometer_km=lg.odometer_km,
+                amount_paise=lg.amount_paise,
+                km_since_last=lg.km_since_last,
+                km_per_litre=lg.km_per_litre,
+                anomaly=lg.anomaly,
+                anomaly_reason=lg.anomaly_reason,
+                queue_status=item.status if item else None,
+                queue_resolution=item.resolution if item else None,
+            )
+        )
+    return out
 
 
 @router.post("/vehicles/{vehicle_id}/fuel", response_model=FuelLogOut, status_code=status.HTTP_201_CREATED)
