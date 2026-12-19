@@ -23,6 +23,13 @@ from app.core.timeutil import FixedClock, SystemClock, ist_date, ist_datetime
 from app.modules.courses import service as courses
 from app.modules.courses.models import Course, Enrollment
 from app.modules.courses.schemas import CourseCreate, EnrollmentCreate
+from app.modules.enquiries import service as enquiries
+from app.modules.enquiries.models import Enquiry
+from app.modules.enquiries.schemas import (
+    ConvertEnquiryIn,
+    EnquiryCreate,
+    TransitionStatusIn,
+)
 from app.modules.learners import service as learners
 from app.modules.learners.models import Learner
 from app.modules.learners.schemas import LearnerCreate
@@ -188,6 +195,100 @@ def run() -> None:
             if fresh[name]:
                 day = tomorrow + timedelta(days=1) if (name, at) == ("Priya Varghese", time(17, 0)) else tomorrow
                 _book(db, branch.id, clock, enrollment_of[name], day, at, **kw)
+
+        # --- WhatsApp-style enquiries across the pipeline -------------------------------
+        seed_enquiries = [
+            dict(
+                name="Meera Krishnan",
+                phone="+91 98471 10001",
+                source="whatsapp",
+                course_code="CAR_LEARNER",
+                preferred_time="Morning 07:00-09:00",
+                pickup_needed=True,
+                pickup_address="Kakkanad Infopark Gate, Kochi",
+                woman_instructor_preference="required",
+                consent_to_message=True,
+                gender="female",
+                date_of_birth=date(1999, 5, 14),
+                notes="WhatsApp DM: Looking for dual-control car with woman instructor.",
+                target_status="new",
+            ),
+            dict(
+                name="Rohan Menon",
+                phone="+91 98471 10002",
+                source="whatsapp",
+                course_code="CAR_LICENCE",
+                preferred_time="Evening 17:00-19:00",
+                pickup_needed=False,
+                woman_instructor_preference="none",
+                consent_to_message=True,
+                gender="male",
+                date_of_birth=date(2002, 8, 22),
+                notes="WhatsApp DM: Wants automatic or manual car + licence test.",
+                target_status="contacted",
+            ),
+            dict(
+                name="Sneha Varma",
+                phone="+91 98471 10003",
+                source="whatsapp",
+                course_code="TWO_WHEELER",
+                preferred_time="Morning 08:00-10:00",
+                pickup_needed=False,
+                woman_instructor_preference="preferred",
+                consent_to_message=True,
+                gender="female",
+                date_of_birth=date(2004, 1, 10),
+                notes="WhatsApp DM: First-time scooter rider, prefers morning slot.",
+                target_status="contacted",
+            ),
+            dict(
+                name="Karthik Pillai",
+                phone="+91 98471 10004",
+                source="whatsapp",
+                course_code="CAR_LEARNER",
+                preferred_time="Afternoon 14:00-16:00",
+                pickup_needed=False,
+                woman_instructor_preference="none",
+                consent_to_message=True,
+                gender="male",
+                date_of_birth=date(1997, 11, 3),
+                notes="WhatsApp DM: Ready to join immediately.",
+                target_status="enrolled",
+            ),
+            dict(
+                name="Divya Nair",
+                phone="+91 98471 10005",
+                source="whatsapp",
+                course_code="REFRESHER",
+                preferred_time="Weekends",
+                pickup_needed=True,
+                pickup_address="Edappally Toll, Kochi",
+                woman_instructor_preference="preferred",
+                consent_to_message=False,
+                gender="female",
+                notes="WhatsApp DM: Asked for Sunday-only refresher.",
+                target_status="lost",
+                lost_reason="Relocated out of Kochi before starting",
+            ),
+        ]
+        for spec in seed_enquiries:
+            norm_phone = enquiries.normalize_phone(spec["phone"])
+            if db.scalar(select(Enquiry).where(Enquiry.phone == norm_phone)) is not None:
+                continue
+            target_status = spec.pop("target_status")
+            lost_reason = spec.pop("lost_reason", None)
+            course_code = spec.pop("course_code")
+            enq = enquiries.create_enquiry(
+                ctx, EnquiryCreate(course_id=course_by_code[course_code].id, **spec)
+            )
+            if target_status in ("contacted", "enrolled"):
+                enquiries.transition_status(ctx, enq.id, TransitionStatusIn(status="contacted"))
+            if target_status == "enrolled":
+                enquiries.convert_to_learner(ctx, enq.id, ConvertEnquiryIn())
+            elif target_status == "lost":
+                enquiries.transition_status(
+                    ctx, enq.id, TransitionStatusIn(status="lost", lost_reason=lost_reason)
+                )
 
         db.commit()
     log.info("seed complete (demo password for every account: %s)", DEMO_PASSWORD)
