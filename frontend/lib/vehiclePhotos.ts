@@ -97,11 +97,15 @@ export const LOCAL_VEHICLE_PHOTOS: Record<string, LocalPhoto> = {
   },
   "toyota etios liva": { src: "/vehicles/toyota-etios-liva.jpg", kind: "photo" },
   "toyota liva": { src: "/vehicles/toyota-etios-liva.jpg", kind: "photo" },
+  "maruti suzuki dzire": { src: "/vehicles/maruti-suzuki-dzire.jpg", kind: "photo" },
 };
 // Other spellings of the same models that fleet records commonly use.
 for (const [alias, key] of [
   ["maruti swift", "maruti suzuki swift"],
   ["suzuki swift", "maruti suzuki swift"],
+  ["maruti dzire", "maruti suzuki dzire"],
+  ["suzuki dzire", "maruti suzuki dzire"],
+  ["swift dzire", "maruti suzuki dzire"],
   ["maruti suzuki s presso", "maruti suzuki s-presso"],
   ["maruti s-presso", "maruti suzuki s-presso"],
   ["maruti s presso", "maruti suzuki s-presso"],
