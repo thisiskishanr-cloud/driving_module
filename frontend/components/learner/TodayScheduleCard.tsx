@@ -65,11 +65,6 @@ export function TodayScheduleCard({
             {title}
           </span>
         </h2>
-        {lesson && (
-          <span key={`chip-${lesson.id}`} className={`sr-title-in hidden rounded-full px-3 py-1 text-xs font-semibold sm:inline ${ACTIVITY[lesson.lesson_type].chip}`}>
-            {ACTIVITY[lesson.lesson_type].label}
-          </span>
-        )}
       </div>
 
       {emptyDayNote && (

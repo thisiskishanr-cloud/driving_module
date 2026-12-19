@@ -1,6 +1,6 @@
 "use client";
 
-import type { Lesson } from "@/lib/types";
+import type { Lesson, Vehicle } from "@/lib/types";
 import { CalendarIcon, ChevronIcon } from "./icons";
 import { ACTIVITY, dayMonth, shortWeekday, timeRange12 } from "./schedule";
 
@@ -11,6 +11,7 @@ import { ACTIVITY, dayMonth, shortWeekday, timeRange12 } from "./schedule";
 export function CalendarCard({
   weeks,
   byDay,
+  vehicles,
   today,
   selectedDay,
   onSelectDay,
@@ -20,6 +21,7 @@ export function CalendarCard({
 }: {
   weeks: string[][];
   byDay: Record<string, Lesson[]>;
+  vehicles: Record<string, Vehicle>;
   today: string;
   selectedDay: string;
   onSelectDay: (day: string) => void;
@@ -55,6 +57,7 @@ export function CalendarCard({
                   key={day}
                   day={day}
                   lessons={byDay[day] ?? []}
+                  vehicles={vehicles}
                   isToday={day === today}
                   isPast={day < today}
                   selected={day === selectedDay}
@@ -88,6 +91,7 @@ export function CalendarCard({
 function DayRow({
   day,
   lessons,
+  vehicles,
   isToday,
   isPast,
   selected,
@@ -96,6 +100,7 @@ function DayRow({
 }: {
   day: string;
   lessons: Lesson[];
+  vehicles: Record<string, Vehicle>;
   isToday: boolean;
   isPast: boolean;
   selected: boolean;
@@ -126,16 +131,33 @@ function DayRow({
           ) : (
             lessons.map((l) => {
               const a = ACTIVITY[l.lesson_type];
+              const model = l.vehicle ? vehicles[l.vehicle.id]?.make_model ?? l.vehicle.registration_number : null;
+              const headline =
+                l.lesson_type === "driving_test"
+                  ? `RTO Test · ${model ?? l.instructor.name}`
+                  : model
+                    ? `${model} · ${l.instructor.name}`
+                    : `${a.label} · ${l.instructor.name}`;
+              const subline = [
+                timeRange12(l.starts_at, l.ends_at),
+                l.vehicle?.registration_number,
+                l.pickup ? "Pickup" : null,
+              ]
+                .filter(Boolean)
+                .join(" · ");
               return (
                 <div key={l.id} className="min-w-0">
                   <div className="flex items-center gap-2.5">
                     <span aria-hidden="true" className={`h-3 w-3 shrink-0 rounded-full ${a.dot}`} />
-                    <span className="truncate text-[16px] font-medium text-slate-900">{a.label}</span>
+                    <span className="truncate text-[15px] font-medium text-slate-900">{headline}</span>
                     {l.status === "completed" && (
                       <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold uppercase text-emerald-700">Done</span>
                     )}
+                    {l.is_extra && (
+                      <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold uppercase text-amber-800">Extra</span>
+                    )}
                   </div>
-                  <div className="pl-[22px] text-[14px] tabular-nums text-slate-500">{timeRange12(l.starts_at, l.ends_at)}</div>
+                  <div className="truncate pl-[22px] text-[13px] tabular-nums text-slate-500">{subline}</div>
                 </div>
               );
             })

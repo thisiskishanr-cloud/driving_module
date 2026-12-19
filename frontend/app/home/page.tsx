@@ -149,6 +149,7 @@ export default function LearnerHomePage() {
         <CalendarCard
           weeks={weeks}
           byDay={byDay}
+          vehicles={vehicles}
           today={today}
           selectedDay={day}
           onSelectDay={chooseDay}
