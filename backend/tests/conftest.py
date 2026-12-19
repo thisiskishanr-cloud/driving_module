@@ -46,8 +46,8 @@ def _migrated_db():
     yield
 
 
-DATA_TABLES = ["processed_events", "outbox_events", "lessons", "enrollments", "courses", "vehicles",
-               "instructors", "learner_notifications", "learners", "users", "branches"]
+DATA_TABLES = ["processed_events", "outbox_events", "learner_documents", "enquiries", "lessons", "enrollments",
+               "courses", "vehicles", "instructors", "learner_notifications", "learners", "users", "branches"]
 
 
 @pytest.fixture(autouse=True)
