@@ -85,10 +85,9 @@ def my_progress(ctx: Context = Depends(get_ctx)):
 @router.get("/learners/{learner_id}", response_model=ProgressSummaryOut)
 def learner_progress(learner_id: uuid.UUID, ctx: Context = Depends(get_ctx)):
     learner, vt, ratings, attempts, ready = service.summary(ctx, learner_id)
-    reports = service.list_reports(ctx, learner_id=learner.id)
     return ProgressSummaryOut(learner_id=learner.id, learner_name=learner.full_name, vehicle_type=vt,
                               ratings=_ratings_out(ctx, ratings), attempts=[_summary_row(a) for a in attempts],
-                              readiness=ready, reports=_reports_out(ctx, reports))
+                              readiness=ready)
 
 
 @router.get("/learners/{learner_id}/readiness", summary="Readiness score with every input and gate")
