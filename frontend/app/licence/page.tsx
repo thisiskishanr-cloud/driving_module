@@ -50,12 +50,10 @@ export default function LicencePage() {
   const { me } = useAuth();
   if (!me) return null;
   if (me.role === "learner") return <MyLicence />;
-  if (me.role === "instructor" || me.role === "owner") {
+  if (me.role === "instructor") {
     return (
       <div className="rounded-[20px] bg-card p-6 text-sm text-ink-muted shadow-soft">
-        {me.role === "owner"
-          ? "Individual licence tracking is not shown in the Owner view."
-          : "The licence pipeline is run by the office."}
+        The licence pipeline is run by the office.
       </div>
     );
   }
@@ -538,93 +536,223 @@ function NewCase({ onCreated, existing }: { onCreated: () => void; existing: Set
 function MyLicence() {
   const [cases, setCases] = useState<LicenceCase[]>([]);
   const [error, setError] = useState<unknown>(null);
+  const [loading, setLoading] = useState(true);
   const load = useCallback(() => {
-    api<LicenceCase[]>("/licence/me").then(setCases).catch(setError);
+    setLoading(true);
+    api<LicenceCase[]>("/licence/me")
+      .then((rows) => {
+        setCases(rows);
+        setError(null);
+      })
+      .catch(setError)
+      .finally(() => setLoading(false));
   }, []);
   useEffect(() => {
     load();
   }, [load]);
   const { busy, error: actError, run } = useAction(load);
 
+  const STEPS: { key: BoardColumn; label: string }[] = [
+    { key: "ll_applied", label: "LL applied" },
+    { key: "waiting_30_days", label: "30-day wait" },
+    { key: "test_booked", label: "Test booked" },
+    { key: "passed", label: "DL issued" },
+  ];
+
+  const stepIndex = (col: BoardColumn) => {
+    if (col === "failed") return 2;
+    const idx = STEPS.findIndex((s) => s.key === col);
+    return idx >= 0 ? idx : 0;
+  };
+
   return (
-    <div className="max-w-2xl space-y-5">
-      <div>
-        <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Learner portal</div>
-        <h1 className="mt-1 text-[28px] font-semibold leading-tight tracking-tight text-ink sm:text-[32px]">
-          My licence
-        </h1>
-      </div>
-      <ErrorBox error={error} />
-      {cases.length === 0 && (
-        <div className="rounded-[20px] border border-dashed border-line bg-card/60 p-6 text-sm text-ink-muted">
-          No licence case yet. The office opens one when you apply for your LL.
+    <div className="mx-auto max-w-4xl space-y-5">
+      <div className="flex flex-wrap items-center gap-4">
+        <span className="grid h-12 w-12 shrink-0 place-items-center rounded-[16px] bg-onyx text-white shadow-[0_10px_22px_-12px_rgb(18_18_20/0.7)] sm:h-14 sm:w-14">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-6 w-6 sm:h-7 sm:w-7" aria-hidden="true">
+            <rect x="3" y="5" width="18" height="14" rx="3" />
+            <circle cx="8.5" cy="11" r="2" />
+            <path d="M5.5 16c.8-1.5 2-2.2 3-2.2s2.2.7 3 2.2M14 10h4M14 14h3" strokeLinecap="round" />
+          </svg>
+        </span>
+        <div>
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Learner portal</div>
+          <h1 className="text-[26px] font-semibold leading-tight tracking-tight text-slate-900 sm:text-[32px]">
+            My licence
+          </h1>
         </div>
+      </div>
+
+      <ErrorBox error={error} />
+
+      {loading && cases.length === 0 ? (
+        <div className="ln-card h-64 animate-pulse rounded-[32px] p-6" />
+      ) : cases.length === 0 ? (
+        <div className="ln-card rounded-[32px] p-10 text-center">
+          <p className="text-base font-semibold text-slate-900">No licence case yet</p>
+          <p className="mt-1 text-sm text-slate-500">
+            The driving school office opens your licence case when you apply for your Learner&apos;s Licence (LL).
+          </p>
+        </div>
+      ) : (
+        cases.map((c) => {
+          const last = lastAttempt(c);
+          const reportable = last && last.result === "pending" && new Date(last.starts_at) < new Date();
+          const col = COLUMNS.find((x) => x.key === c.column);
+          const activeStep = stepIndex(c.column);
+          const badge = c.expiry_badge;
+          const badgeText = badge
+            ? badge.days_left < 0
+              ? `Expired ${-badge.days_left}d ago`
+              : badge.days_left === 0
+                ? "Expires today"
+                : `${badge.days_left} days left`
+            : null;
+
+          return (
+            <section key={c.id} className="ln-card space-y-5 rounded-[32px] p-5 sm:p-7">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Enrolled course</div>
+                  <h2 className="mt-0.5 text-[22px] font-semibold tracking-tight text-slate-900 sm:text-[26px]">
+                    {c.course_name}
+                  </h2>
+                </div>
+                <span className={`rounded-full px-3.5 py-1.5 text-xs font-semibold text-ink ${col?.headerBg ?? "bg-mist"}`}>
+                  {col?.label}
+                </span>
+              </div>
+
+              {/* 4-step milestone bar */}
+              <div className="rounded-[22px] bg-mist/70 p-4 sm:p-5">
+                <div className="grid grid-cols-4 gap-2">
+                  {STEPS.map((st, idx) => {
+                    const done = idx < activeStep || c.column === "passed";
+                    const current = idx === activeStep && c.column !== "passed";
+                    const failed = current && c.column === "failed";
+                    return (
+                      <div key={st.key} className="space-y-2">
+                        <div className="h-1.5 overflow-hidden rounded-full bg-neutral-200">
+                          <div
+                            className={`h-full rounded-full transition-all duration-500 ${
+                              failed ? "w-full bg-racing" : done ? "w-full bg-onyx" : current ? "w-2/3 bg-racing" : "w-0"
+                            }`}
+                          />
+                        </div>
+                        <div className={`text-[11px] font-semibold sm:text-xs ${done || current ? "text-slate-900" : "text-slate-400"}`}>
+                          {failed ? "Retest" : st.label}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Dark hero + bento details */}
+              <div className="ln-inset grid overflow-hidden rounded-[26px] sm:grid-cols-[1.2fr_1fr_1fr]">
+                <div className="ln-dark flex flex-col justify-between gap-3 px-5 py-5 sm:px-6">
+                  <div>
+                    <div className="text-[12px] font-medium uppercase tracking-wider text-white/55">
+                      {c.dl_number ? "Driving licence" : "Learner's licence (LL)"}
+                    </div>
+                    <div className="mt-1 font-mono text-[20px] font-semibold tracking-tight text-white">
+                      {c.dl_number ?? c.ll_number ?? "Pending RTO issue"}
+                    </div>
+                    {c.ll_issue_date && (
+                      <div className="mt-1 text-xs text-white/65">Issued {fmtDate(c.ll_issue_date)}</div>
+                    )}
+                  </div>
+                  {badgeText && (
+                    <div>
+                      <span
+                        className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${
+                          badge?.level === "expired" || badge?.level === "critical"
+                            ? "bg-racing text-white"
+                            : "bg-white/15 text-white"
+                        }`}
+                      >
+                        <span className="h-1.5 w-1.5 rounded-full bg-current" />
+                        LL · {badgeText}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="border-t border-neutral-100 px-5 py-5 sm:border-l sm:border-t-0 sm:px-6">
+                  <div className="text-[12px] font-medium uppercase tracking-wider text-slate-400">RTO test window</div>
+                  <div className="mt-1.5 text-[16px] font-semibold tracking-tight text-slate-900">
+                    {c.earliest_test_date ? fmtDate(c.earliest_test_date) : "—"}
+                  </div>
+                  <div className="mt-1 text-xs text-slate-500">
+                    {c.ll_expiry_date ? `Valid until ${fmtDate(c.ll_expiry_date)}` : "Opens 30 days after LL issue"}
+                  </div>
+                </div>
+
+                <div className="border-t border-neutral-100 px-5 py-5 sm:border-l sm:border-t-0 sm:px-6">
+                  <div className="text-[12px] font-medium uppercase tracking-wider text-slate-400">Latest test</div>
+                  {last ? (
+                    <>
+                      <div className="mt-1.5 text-[16px] font-semibold tracking-tight text-slate-900">
+                        {istDate(last.starts_at)}
+                      </div>
+                      <div className="mt-1 text-xs text-slate-500">
+                        {istTime(last.starts_at)} · {last.vehicle_registration} ·{" "}
+                        <span className="font-semibold capitalize text-slate-700">{last.result}</span>
+                        {last.result === "pass" && !last.counts_as_pass && " (awaiting verification)"}
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="mt-1.5 text-[16px] font-semibold tracking-tight text-slate-900">Not scheduled</div>
+                      <div className="mt-1 text-xs text-slate-500">
+                        {c.test_window_open ? "Eligible to book test" : "Complete 30-day wait first"}
+                      </div>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {reportable && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-[20px] bg-mist px-5 py-4">
+                  <span className="text-xs font-medium text-slate-600">
+                    How did your test go? (The office still records the official RTO result.)
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      className="rounded-full bg-mint px-4 py-1.5 text-xs font-semibold text-ink transition-opacity hover:opacity-90"
+                      onClick={() => run(`/licence/cases/${c.id}/self-report`, { result: "pass" })}
+                    >
+                      I passed
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      className="rounded-full bg-rose px-4 py-1.5 text-xs font-semibold text-ink transition-opacity hover:opacity-90"
+                      onClick={() => run(`/licence/cases/${c.id}/self-report`, { result: "fail" })}
+                    >
+                      I didn&apos;t pass
+                    </button>
+                    {last?.learner_reported_result && (
+                      <span className="text-xs font-medium text-slate-500">You said: {last.learner_reported_result}</span>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {c.suggestions.map((s) => (
+                <div key={s.id} className="rounded-[20px] bg-rose/80 px-5 py-4 text-xs text-ink">
+                  <div className="font-semibold">
+                    Recommended: {s.suggested_lessons} extra lessons ({s.focus_skills.map((k) => SKILL_LABEL[k as Skill] ?? k).join(", ")})
+                  </div>
+                  <div className="mt-1 text-ink-muted">Retest eligible from {fmtDate(s.retest_not_before)}.</div>
+                </div>
+              ))}
+            </section>
+          );
+        })
       )}
-      {cases.map((c) => {
-        const last = lastAttempt(c);
-        const reportable = last && last.result === "pending" && new Date(last.starts_at) < new Date();
-        const col = COLUMNS.find((x) => x.key === c.column);
-        return (
-          <div key={c.id} className="space-y-3 rounded-[20px] bg-card p-5 text-sm shadow-soft">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-base font-semibold text-ink">{c.course_name}</span>
-              <span className={`rounded-full px-3 py-0.5 text-xs font-semibold text-ink ${col?.headerBg ?? "bg-cream"}`}>
-                {col?.label}
-              </span>
-            </div>
-            <ExpiryPill badge={c.expiry_badge} />
-            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-xs">
-              <dt className="font-medium text-ink-muted">LL</dt>
-              <dd className="text-ink">{c.ll_number ?? "Applied, not issued yet"}</dd>
-              <dt className="font-medium text-ink-muted">Test window</dt>
-              <dd className="text-ink">{c.earliest_test_date ? `${fmtDate(c.earliest_test_date)} → ${fmtDate(c.ll_expiry_date)}` : "—"}</dd>
-              {last && (
-                <>
-                  <dt className="font-medium text-ink-muted">Test</dt>
-                  <dd className="text-ink">
-                    {istDate(last.starts_at)} {istTime(last.starts_at)} · {last.vehicle_registration} · {last.result}
-                    {last.result === "pass" && !last.counts_as_pass && " (awaiting office verification)"}
-                  </dd>
-                </>
-              )}
-              {c.dl_number && (
-                <>
-                  <dt className="font-medium text-ink-muted">Driving licence</dt>
-                  <dd className="font-semibold text-primary">{c.dl_number}</dd>
-                </>
-              )}
-            </dl>
-            {reportable && (
-              <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
-                <span className="text-xs text-ink-muted">How did your test go? (office still records official result)</span>
-                <button
-                  type="button"
-                  disabled={busy}
-                  className="rounded-[12px] bg-mint px-3 py-1.5 text-xs font-semibold text-ink"
-                  onClick={() => run(`/licence/cases/${c.id}/self-report`, { result: "pass" })}
-                >
-                  I passed
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  className="rounded-[12px] bg-rose px-3 py-1.5 text-xs font-semibold text-ink"
-                  onClick={() => run(`/licence/cases/${c.id}/self-report`, { result: "fail" })}
-                >
-                  I didn&apos;t pass
-                </button>
-                {last?.learner_reported_result && <span className="text-xs text-ink-muted">You said: {last.learner_reported_result}</span>}
-              </div>
-            )}
-            {c.suggestions.map((s) => (
-              <div key={s.id} className="rounded-[14px] bg-rose p-3 text-xs text-ink">
-                Suggested: {s.suggested_lessons} extra lessons ({s.focus_skills.map((k) => SKILL_LABEL[k as Skill] ?? k).join(", ")}). Retest from{" "}
-                {fmtDate(s.retest_not_before)}.
-              </div>
-            ))}
-          </div>
-        );
-      })}
       <ErrorBox error={actError} />
     </div>
   );
