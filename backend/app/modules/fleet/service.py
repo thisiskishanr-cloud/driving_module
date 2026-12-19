@@ -130,47 +130,22 @@ def resolve_item(ctx: Context, item_id: uuid.UUID, resolution: str) -> OfficeQue
     if item.status != "open":
         raise RuleViolation("INVALID_STATE_TRANSITION", "This item is already resolved.")
     _close(ctx, item, resolution)
-
-    if item.vehicle_id is not None:
-        day = today(ctx)
-        p = get_profile(ctx, item.vehicle_id, for_update=True)
-        if item.kind == "service_due" and p is not None:
-            p.last_serviced_on = day
-            if p.service_due_on <= day:
-                p.service_due_on = day + timedelta(days=90)
-            if p.service_due_km <= p.odometer_km:
-                p.service_due_km = p.odometer_km + 5000
-            for other in ctx.db.scalars(select(OfficeQueueItem).where(
-                OfficeQueueItem.vehicle_id == item.vehicle_id,
-                OfficeQueueItem.kind == "service_due",
-                OfficeQueueItem.status == "open",
-                OfficeQueueItem.id != item.id,
-            )).all():
-                _close(ctx, other, resolution)
-        elif item.kind == "paper_due":
-            parts = item.dedupe_key.split(":")
-            what = parts[2] if len(parts) > 2 else ""
-            if what == "fitness" and p is not None and p.fitness_expires_on < day:
-                p.fitness_expires_on = day + timedelta(days=365)
-            elif what == "puc" and p is not None and p.puc_expires_on < day:
-                p.puc_expires_on = day + timedelta(days=180)
-            elif what == "insurance" and ctx.can("lessons.resources.write"):
-                v = _vehicle(ctx, item.vehicle_id)
-                if v.insurance_expires_on < day:
-                    lessons.update_vehicle(ctx, v.id, VehicleUpdate(insurance_expires_on=day + timedelta(days=365)))
-        elif item.kind == "vehicle_breakdown" and p is not None and p.status == "broken_down":
-            remaining = ctx.db.scalar(select(func.count()).select_from(OfficeQueueItem).where(
-                OfficeQueueItem.vehicle_id == item.vehicle_id,
-                OfficeQueueItem.kind == "vehicle_breakdown",
-                OfficeQueueItem.status == "open",
-                OfficeQueueItem.id != item.id,
-            ))
-            if not remaining:
-                p.status = "available"
+    ctx.db.flush()
+    if item.kind == "vehicle_breakdown" and item.vehicle_id is not None:
+        remaining = ctx.db.scalar(select(func.count()).select_from(OfficeQueueItem).where(
+            OfficeQueueItem.vehicle_id == item.vehicle_id,
+            OfficeQueueItem.kind == "vehicle_breakdown",
+            OfficeQueueItem.status == "open",
+        ))
+        if not remaining:
+            p = get_profile(ctx, item.vehicle_id, for_update=True)
+            if p is not None and p.status == "broken_down":
+                p.status = "active"
                 p.unavailable_since = None
                 p.unavailable_reason = None
-
-    ctx.db.flush()
+                vehicle = _vehicle(ctx, item.vehicle_id)
+                ctx.db.flush()
+                ctx.emit(VehicleRestored(aggregate_id=vehicle.id, registration_number=vehicle.registration_number))
     return item
 
 
@@ -273,7 +248,7 @@ def record_service(ctx: Context, vehicle_id: uuid.UUID, data) -> VehicleFleetPro
     p.service_due_on = data.next_due_on
     p.service_due_km = data.next_due_km
     ctx.db.flush()
-    _resolve_stale_due_items(ctx, _vehicle(ctx, vehicle_id), p, service_recorded=True)
+    _resolve_stale_due_items(ctx, _vehicle(ctx, vehicle_id), p)
     return p
 
 
@@ -282,9 +257,7 @@ def _due_dates(v: Vehicle, p: VehicleFleetProfile) -> dict[str, date]:
             "service": p.service_due_on}
 
 
-def _resolve_stale_due_items(
-    ctx: Context, v: Vehicle, p: VehicleFleetProfile, *, service_recorded: bool = False
-) -> None:
+def _resolve_stale_due_items(ctx: Context, v: Vehicle, p: VehicleFleetProfile) -> None:
     """A renewed paper or a done service makes its open alerts moot."""
     current = _due_dates(v, p)
     items = ctx.db.scalars(select(OfficeQueueItem).where(
@@ -292,9 +265,7 @@ def _resolve_stale_due_items(
         OfficeQueueItem.kind.in_(("paper_due", "service_due")))).all()
     for item in items:
         what = item.dedupe_key.split(":")[2]
-        if service_recorded and item.kind == "service_due":
-            _close(ctx, item, "Service recorded.")
-        elif what == "km":
+        if what == "km":
             if p.service_due_km != int(item.dedupe_key.split(":")[3]):
                 _close(ctx, item, "Service recorded.")
         elif current.get(what) != item.due_on:
@@ -725,10 +696,6 @@ def list_fines(ctx: Context, *, vehicle_id: uuid.UUID | None = None) -> list[Fin
     if vehicle_id:
         q = q.where(Fine.vehicle_id == vehicle_id)
     return list(ctx.db.scalars(q.order_by(Fine.occurred_at.desc())).all())
-
-
-def fine_queue_item(ctx: Context, fine_id: uuid.UUID) -> OfficeQueueItem | None:
-    return ctx.db.scalar(select(OfficeQueueItem).where(OfficeQueueItem.fine_id == fine_id))
 
 
 # =========================================================================================
