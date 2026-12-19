@@ -5,13 +5,23 @@ import { ErrorBox } from "@/components/ErrorBox";
 import { api } from "@/lib/api";
 import type { Enrollment, Learner, Page } from "@/lib/types";
 
+const AVATAR_BG = ["bg-mint", "bg-sky", "bg-lavender", "bg-butter", "bg-peach"];
+
+function initials(name: string): string {
+  const parts = name.trim().split(/\s+/);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0] ?? ""}${parts[parts.length - 1][0] ?? ""}`.toUpperCase();
+}
+
 export default function LearnersPage() {
   const [q, setQ] = useState("");
   const [learners, setLearners] = useState<Page<Learner> | null>(null);
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [error, setError] = useState<unknown>(null);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    setLoading(true);
     const t = setTimeout(() => {
       Promise.all([api<Page<Learner>>("/learners", { query: { q, limit: 200 } }), api<Enrollment[]>("/enrollments")])
         .then(([l, e]) => {
@@ -19,7 +29,8 @@ export default function LearnersPage() {
           setEnrollments(e);
           setError(null);
         })
-        .catch(setError);
+        .catch(setError)
+        .finally(() => setLoading(false));
     }, 200);
     return () => clearTimeout(t);
   }, [q]);
@@ -31,83 +42,122 @@ export default function LearnersPage() {
   }, [enrollments]);
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center gap-3">
-        <h1 className="text-xl font-semibold">Learners</h1>
-        <input
-          placeholder="Search name, phone, email"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          className="w-72 rounded-md border border-slate-300 px-3 py-1.5 text-sm"
-        />
-        {learners && <span className="text-sm text-slate-500">{learners.total} learners</span>}
+    <div className="space-y-5">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Directory</div>
+          <h1 className="mt-1 text-[28px] font-semibold leading-tight tracking-tight text-ink sm:text-[32px]">
+            Learners
+          </h1>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <input
+            placeholder="Search name, phone, email"
+            aria-label="Search learners"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            className="w-full rounded-[12px] border border-line bg-card px-3.5 py-2 text-sm text-ink shadow-soft placeholder:text-ink-muted/60 focus:border-primary focus:outline-none sm:w-72"
+          />
+          {learners && (
+            <span className="rounded-full bg-butter px-3 py-1 text-xs font-semibold text-ink">
+              {learners.total} learner{learners.total === 1 ? "" : "s"}
+            </span>
+          )}
+        </div>
       </div>
+
       <ErrorBox error={error} />
-      <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
-        <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
-            <tr>
-              <th className="px-3 py-2">Learner</th>
-              <th className="px-3 py-2">Phone</th>
-              <th className="px-3 py-2">Instructor rule</th>
-              <th className="px-3 py-2">Course</th>
-              <th className="px-3 py-2 w-72">Lesson countdown</th>
-            </tr>
-          </thead>
-          <tbody>
-            {learners?.items.map((l) => {
-              const ens = byLearner.get(l.id) ?? [];
-              return (
-                <tr key={l.id} className="border-t border-slate-100 align-top">
-                  <td className="px-3 py-2">
-                    <div className="font-medium">{l.full_name}</div>
-                    <div className="text-xs text-slate-500">{l.email}</div>
-                  </td>
-                  <td className="px-3 py-2 whitespace-nowrap">{l.phone}</td>
-                  <td className="px-3 py-2">
-                    {l.requires_woman_instructor ? (
-                      <span className="rounded bg-rose-100 px-1.5 py-0.5 text-xs font-semibold text-rose-800">Woman required</span>
-                    ) : l.prefers_woman_instructor ? (
-                      <span className="rounded bg-violet-100 px-1.5 py-0.5 text-xs text-violet-800">Prefers woman</span>
-                    ) : (
-                      <span className="text-xs text-slate-400">—</span>
-                    )}
-                  </td>
-                  <td className="px-3 py-2">
-                    {ens.map((e) => (
-                      <div key={e.id}>
-                        {e.course.name}
-                        <span className="text-xs text-slate-500"> · {e.course.price_display}</span>
+
+      {loading && !learners ? (
+        <div className="rounded-[20px] bg-card p-8 text-center text-sm text-ink-muted shadow-soft">
+          Loading learners…
+        </div>
+      ) : learners && learners.items.length === 0 ? (
+        <div className="rounded-[20px] border border-dashed border-line bg-card/60 p-8 text-center text-sm text-ink-muted">
+          No learners match your search.
+        </div>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {learners?.items.map((l, idx) => {
+            const ens = byLearner.get(l.id) ?? [];
+            const avatarBg = AVATAR_BG[idx % AVATAR_BG.length];
+            return (
+              <article key={l.id} className="flex flex-col justify-between gap-4 rounded-[20px] bg-card p-5 shadow-soft">
+                <div className="space-y-3">
+                  <div className="flex items-start gap-3">
+                    <div
+                      aria-hidden="true"
+                      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-bold text-ink ${avatarBg}`}
+                    >
+                      {initials(l.full_name)}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <h2 className="truncate text-base font-semibold text-ink">{l.full_name}</h2>
+                      <div className="truncate text-xs text-ink-muted">{l.phone}</div>
+                      {l.email && <div className="truncate text-xs text-ink-muted">{l.email}</div>}
+                    </div>
+                  </div>
+
+                  {(l.requires_woman_instructor || l.prefers_woman_instructor) && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {l.requires_woman_instructor && (
+                        <span className="rounded-full bg-rose px-2.5 py-0.5 text-[11px] font-semibold text-ink">
+                          Woman instructor required
+                        </span>
+                      )}
+                      {!l.requires_woman_instructor && l.prefers_woman_instructor && (
+                        <span className="rounded-full bg-lavender px-2.5 py-0.5 text-[11px] font-semibold text-ink">
+                          Prefers woman instructor
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-3 border-t border-line pt-3">
+                  {ens.length === 0 ? (
+                    <div className="text-xs text-ink-muted">No active course enrollment</div>
+                  ) : (
+                    ens.map((e) => (
+                      <div key={e.id} className="space-y-1.5">
+                        <div className="flex items-baseline justify-between gap-2 text-xs">
+                          <span className="font-semibold text-ink">{e.course.name}</span>
+                          <span className="text-ink-muted">{e.course.price_display}</span>
+                        </div>
+                        <Countdown e={e} />
                       </div>
-                    ))}
-                  </td>
-                  <td className="px-3 py-2">
-                    {ens.map((e) => (
-                      <Countdown key={e.id} e={e} />
-                    ))}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+                    ))
+                  )}
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
 
 function Countdown({ e }: { e: Enrollment }) {
-  if (e.lessons_included === null) return <div className="text-xs text-slate-600">{e.countdown_display}</div>;
-  const pct = (n: number) => `${(100 * n) / e.lessons_included!}%`;
+  if (e.lessons_included === null) {
+    return <div className="text-xs text-ink-muted">{e.countdown_display}</div>;
+  }
+  const used = Math.min(e.lessons_consumed + e.lessons_reserved, e.lessons_included);
   return (
-    <div>
-      <div className="flex h-2 overflow-hidden rounded bg-slate-100" title={e.countdown_display}>
-        <div className="bg-emerald-500" style={{ width: pct(e.lessons_consumed) }} />
-        <div className="bg-brand-500" style={{ width: pct(e.lessons_reserved) }} />
-      </div>
-      <div className="mt-1 text-xs text-slate-600">
-        {e.countdown_display}
-        {e.lessons_remaining === 0 && <b className="ml-1 text-amber-700">· extras now ₹450</b>}
+    <div className="space-y-1.5">
+      <progress
+        className="fg-progress"
+        value={used}
+        max={e.lessons_included}
+        aria-label={`${e.course.name} lesson countdown: ${e.countdown_display}`}
+      />
+      <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs text-ink-muted">
+        <span>{e.countdown_display}</span>
+        {e.lessons_remaining === 0 && (
+          <span className="rounded-full bg-peach px-2 py-0.5 text-[11px] font-semibold text-ink">
+            Extras now ₹450
+          </span>
+        )}
       </div>
     </div>
   );

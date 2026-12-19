@@ -17,18 +17,18 @@ import type {
   WomanPreference,
 } from "@/lib/types";
 
-const COLUMNS: { status: EnquiryStatus; label: string; accent: string }[] = [
-  { status: "new", label: "New", accent: "border-t-sky-500" },
-  { status: "contacted", label: "Contacted", accent: "border-t-amber-500" },
-  { status: "trial_booked", label: "Trial Booked", accent: "border-t-violet-500" },
-  { status: "enrolled", label: "Enrolled", accent: "border-t-emerald-500" },
-  { status: "lost", label: "Lost", accent: "border-t-slate-400" },
+const COLUMNS: { status: EnquiryStatus; label: string; headerBg: string }[] = [
+  { status: "new", label: "New", headerBg: "bg-sky" },
+  { status: "contacted", label: "Contacted", headerBg: "bg-butter" },
+  { status: "trial_booked", label: "Trial Booked", headerBg: "bg-lavender" },
+  { status: "enrolled", label: "Enrolled", headerBg: "bg-mint" },
+  { status: "lost", label: "Lost", headerBg: "bg-cream-dark" },
 ];
 
-const SOURCE_LABEL: Record<EnquirySource, string> = {
-  whatsapp: "WhatsApp",
-  call: "Call",
-  walk_in: "Walk-in",
+const SOURCE_STYLE: Record<EnquirySource, { label: string; cls: string }> = {
+  whatsapp: { label: "WhatsApp", cls: "bg-mint text-ink" },
+  call: { label: "Call", cls: "bg-butter text-ink" },
+  walk_in: { label: "Walk-in", cls: "bg-lavender text-ink" },
 };
 
 const DOC_LABEL: Record<DocType, string> = {
@@ -36,6 +36,14 @@ const DOC_LABEL: Record<DocType, string> = {
   address_proof: "Address proof",
   photos: "Photos",
 };
+
+function ageBadge(createdAt: string, status: EnquiryStatus): { label: string; cls: string } | null {
+  if (status === "enrolled" || status === "lost") return null;
+  const days = Math.max(0, Math.floor((Date.now() - new Date(createdAt).getTime()) / 86400000));
+  if (days >= 3) return { label: `${days}d stale`, cls: "bg-rose text-ink" };
+  if (days === 0) return { label: "Today", cls: "bg-cream text-ink-muted" };
+  return { label: `${days}d`, cls: "bg-cream text-ink-muted" };
+}
 
 export default function EnquiriesPage() {
   const [enquiries, setEnquiries] = useState<Enquiry[]>([]);
@@ -289,33 +297,41 @@ export default function EnquiriesPage() {
     handleTransition(item.id, targetStatus);
   }
 
+  const inputCls =
+    "mt-1.5 w-full rounded-[12px] border border-line bg-cream/40 px-3 py-2 text-sm text-ink focus:border-primary focus:bg-card focus:outline-none";
+  const labelCls = "block text-[11px] font-semibold uppercase tracking-wider text-ink-muted";
+
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold">Enquiry Pipeline</h1>
-          <p className="text-sm text-slate-500">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Admissions</div>
+          <h1 className="mt-1 text-[28px] font-semibold leading-tight tracking-tight text-ink sm:text-[32px]">
+            Enquiry pipeline
+          </h1>
+          <p className="mt-1 text-sm text-ink-muted">
             Drag cards or use action buttons to move leads from enquiry to enrollment.
           </p>
         </div>
         <button
+          type="button"
           onClick={() => setShowForm((v) => !v)}
-          className="rounded-md bg-brand-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-brand-700"
+          className="rounded-[12px] bg-primary px-4 py-2.5 text-sm font-semibold text-white shadow-soft transition-colors hover:bg-primary-hover"
         >
-          {showForm ? "Close form" : "+ New Enquiry"}
+          {showForm ? "Close form" : "+ New enquiry"}
         </button>
       </div>
 
       <ErrorBox error={error} />
 
       {duplicateId && (
-        <div className="flex items-center justify-between rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[20px] bg-butter p-4 text-sm text-ink shadow-soft">
           <span>An open enquiry already exists for this phone number.</span>
           <button
             type="button"
             onClick={handleMerge}
             disabled={submitting}
-            className="rounded-md bg-amber-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-800"
+            className="rounded-[12px] bg-primary px-3.5 py-2 text-xs font-semibold text-white hover:bg-primary-hover"
           >
             Merge into existing enquiry
           </button>
@@ -323,46 +339,32 @@ export default function EnquiriesPage() {
       )}
 
       {showForm && (
-        <form onSubmit={handleCreate} className="grid gap-3 rounded-lg border border-slate-200 bg-white p-4 sm:grid-cols-3">
+        <form onSubmit={handleCreate} className="grid gap-4 rounded-[20px] bg-card p-6 shadow-soft sm:grid-cols-3">
           <div>
-            <label className="block text-xs font-medium text-slate-600">Name *</label>
-            <input
-              required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-sm"
-            />
+            <label className={labelCls}>Name *</label>
+            <input required value={name} onChange={(e) => setName(e.target.value)} className={inputCls} />
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-600">Phone *</label>
+            <label className={labelCls}>Phone *</label>
             <input
               required
               placeholder="+91 98470 00000"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
-              className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-sm"
+              className={inputCls}
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-600">Source *</label>
-            <select
-              value={source}
-              onChange={(e) => setSource(e.target.value as EnquirySource)}
-              className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-sm"
-            >
+            <label className={labelCls}>Source *</label>
+            <select value={source} onChange={(e) => setSource(e.target.value as EnquirySource)} className={inputCls}>
               <option value="whatsapp">WhatsApp</option>
               <option value="call">Call</option>
               <option value="walk_in">Walk-in</option>
             </select>
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-600">Course interest *</label>
-            <select
-              required
-              value={courseId}
-              onChange={(e) => setCourseId(e.target.value)}
-              className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-sm"
-            >
+            <label className={labelCls}>Course interest *</label>
+            <select required value={courseId} onChange={(e) => setCourseId(e.target.value)} className={inputCls}>
               {courses.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name} ({c.price_display})
@@ -371,109 +373,96 @@ export default function EnquiriesPage() {
             </select>
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-600">Preferred time</label>
+            <label className={labelCls}>Preferred time</label>
             <input
               placeholder="e.g. Morning 07:00-09:00"
               value={preferredTime}
               onChange={(e) => setPreferredTime(e.target.value)}
-              className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-sm"
+              className={inputCls}
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-600">Woman instructor</label>
-            <select
-              value={womanPref}
-              onChange={(e) => setWomanPref(e.target.value as WomanPreference)}
-              className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-sm"
-            >
+            <label className={labelCls}>Woman instructor</label>
+            <select value={womanPref} onChange={(e) => setWomanPref(e.target.value as WomanPreference)} className={inputCls}>
               <option value="none">No preference</option>
               <option value="preferred">Preferred</option>
               <option value="required">Required</option>
             </select>
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-600">Date of birth</label>
-            <input
-              type="date"
-              value={dob}
-              onChange={(e) => setDob(e.target.value)}
-              className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-sm"
-            />
+            <label className={labelCls}>Date of birth</label>
+            <input type="date" value={dob} onChange={(e) => setDob(e.target.value)} className={inputCls} />
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-600">Gender</label>
+            <label className={labelCls}>Gender</label>
             <select
               value={gender}
               onChange={(e) => setGender(e.target.value as "female" | "male" | "other")}
-              className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-sm"
+              className={inputCls}
             >
               <option value="female">Female</option>
               <option value="male">Male</option>
               <option value="other">Other</option>
             </select>
           </div>
-          <div className="flex items-end gap-4 pb-1">
-            <label className="flex items-center gap-1.5 text-sm">
+          <div className="flex flex-wrap items-end gap-4 pb-2">
+            <label className="flex items-center gap-2 text-sm text-ink">
               <input
                 type="checkbox"
                 checked={pickupNeeded}
                 onChange={(e) => setPickupNeeded(e.target.checked)}
+                className="accent-primary"
               />
               Pickup needed
             </label>
-            <label className="flex items-center gap-1.5 text-sm">
+            <label className="flex items-center gap-2 text-sm text-ink">
               <input
                 type="checkbox"
                 checked={consent}
                 onChange={(e) => setConsent(e.target.checked)}
+                className="accent-primary"
               />
               Consent to message
             </label>
           </div>
           {pickupNeeded && (
             <div className="sm:col-span-3">
-              <label className="block text-xs font-medium text-slate-600">Pickup address</label>
-              <input
-                value={pickupAddress}
-                onChange={(e) => setPickupAddress(e.target.value)}
-                className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-sm"
-              />
+              <label className={labelCls}>Pickup address</label>
+              <input value={pickupAddress} onChange={(e) => setPickupAddress(e.target.value)} className={inputCls} />
             </div>
           )}
           <div className="sm:col-span-3">
-            <label className="block text-xs font-medium text-slate-600">Notes</label>
-            <input
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              className="mt-1 w-full rounded-md border border-slate-300 px-2.5 py-1.5 text-sm"
-            />
+            <label className={labelCls}>Notes</label>
+            <input value={notes} onChange={(e) => setNotes(e.target.value)} className={inputCls} />
           </div>
-          <div className="sm:col-span-3 flex justify-end gap-2">
+          <div className="flex justify-end gap-2 sm:col-span-3">
             <button
               type="button"
               onClick={() => {
                 resetForm();
                 setShowForm(false);
               }}
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-50"
+              className="rounded-[12px] border border-line bg-cream px-4 py-2 text-sm font-medium text-ink hover:bg-cream-dark"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="rounded-md bg-brand-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-brand-700"
+              className="rounded-[12px] bg-primary px-5 py-2 text-sm font-semibold text-white hover:bg-primary-hover"
             >
-              {submitting ? "Saving..." : "Save Enquiry"}
+              {submitting ? "Saving…" : "Save enquiry"}
             </button>
           </div>
         </form>
       )}
 
       {loading ? (
-        <div className="text-sm text-slate-500">Loading enquiries...</div>
+        <div className="rounded-[20px] bg-card p-8 text-center text-sm text-ink-muted shadow-soft">
+          Loading enquiries…
+        </div>
       ) : (
-        <div className="grid gap-3 lg:grid-cols-5">
+        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
           {COLUMNS.map((col) => {
             const items = enquiries.filter((e) => e.status === col.status);
             return (
@@ -481,77 +470,87 @@ export default function EnquiriesPage() {
                 key={col.status}
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={() => onDropColumn(col.status)}
-                className={`flex min-h-[26rem] flex-col rounded-lg border border-slate-200 border-t-4 ${col.accent} bg-slate-50 p-2.5`}
+                className="flex min-h-[26rem] flex-col rounded-[20px] bg-cream-dark/55 p-2.5"
               >
-                <div className="mb-2 flex items-center justify-between">
-                  <span className="text-sm font-semibold text-slate-800">{col.label}</span>
-                  <span className="rounded-full bg-slate-200 px-2 py-0.5 text-xs font-medium text-slate-700">
+                <div className={`mb-3 flex items-center justify-between rounded-[14px] px-3.5 py-2.5 ${col.headerBg}`}>
+                  <span className="text-xs font-semibold uppercase tracking-wider text-ink">{col.label}</span>
+                  <span className="rounded-full bg-card/80 px-2.5 py-0.5 text-xs font-semibold text-ink">
                     {items.length}
                   </span>
                 </div>
                 <div className="space-y-2.5">
+                  {items.length === 0 && (
+                    <div className="rounded-[16px] border border-dashed border-line p-4 text-center text-xs text-ink-muted">
+                      No enquiries
+                    </div>
+                  )}
                   {items.map((enq) => {
                     const docs = enq.learner_id ? docsByLearner[enq.learner_id] ?? [] : [];
+                    const src = SOURCE_STYLE[enq.source];
+                    const age = ageBadge(enq.created_at, enq.status);
                     return (
                       <div
                         key={enq.id}
                         draggable={enq.status !== "enrolled" && enq.status !== "lost"}
                         onDragStart={() => setDragId(enq.id)}
-                        className="rounded-md border border-slate-200 bg-white p-3 shadow-xs space-y-2"
+                        className="space-y-2.5 rounded-[16px] bg-card p-3.5 shadow-soft"
                       >
                         <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <div className="font-medium text-slate-900 text-sm">{enq.name}</div>
-                            <div className="text-xs text-slate-500">{enq.phone}</div>
+                          <div className="min-w-0">
+                            <div className="truncate text-sm font-semibold text-ink">{enq.name}</div>
+                            <div className="text-xs text-ink-muted">{enq.phone}</div>
                           </div>
-                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-700">
-                            {SOURCE_LABEL[enq.source]}
+                          <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${src.cls}`}>
+                            {src.label}
                           </span>
                         </div>
-                        <div className="text-xs text-slate-700">
+                        <div className="text-xs text-ink">
                           <span className="font-medium">{enq.course.name}</span>
-                          {enq.preferred_time && <div className="text-slate-500">Pref: {enq.preferred_time}</div>}
+                          {enq.preferred_time && <div className="mt-0.5 text-ink-muted">Pref: {enq.preferred_time}</div>}
                         </div>
-                        <div className="flex flex-wrap gap-1">
+                        <div className="flex flex-wrap gap-1.5">
+                          {age && (
+                            <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${age.cls}`}>
+                              {age.label}
+                            </span>
+                          )}
                           {enq.pickup_needed && (
-                            <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-medium text-sky-800">
+                            <span className="rounded-full bg-sky px-2 py-0.5 text-[10px] font-semibold text-ink">
                               Pickup
                             </span>
                           )}
                           {enq.woman_instructor_preference !== "none" && (
-                            <span className="rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-medium text-rose-800">
+                            <span className="rounded-full bg-rose px-2 py-0.5 text-[10px] font-semibold text-ink">
                               Woman {enq.woman_instructor_preference}
                             </span>
                           )}
                           {enq.consent_to_message && (
-                            <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-medium text-emerald-800">
+                            <span className="rounded-full bg-mint px-2 py-0.5 text-[10px] font-semibold text-ink">
                               Msg OK
                             </span>
                           )}
                         </div>
-                        {enq.notes && <p className="text-xs text-slate-600 line-clamp-2">{enq.notes}</p>}
+                        {enq.notes && <p className="line-clamp-2 text-xs text-ink-muted">{enq.notes}</p>}
                         {enq.lost_reason && (
-                          <p className="rounded bg-slate-100 p-1.5 text-xs text-slate-700">
-                            Lost: {enq.lost_reason}
-                          </p>
+                          <p className="rounded-[12px] bg-rose/60 p-2 text-xs text-ink">Lost: {enq.lost_reason}</p>
                         )}
 
                         {enq.status === "enrolled" && docs.length > 0 && (
-                          <div className="border-t border-slate-100 pt-2 space-y-1">
-                            <div className="text-[11px] font-semibold uppercase text-slate-500">Documents</div>
+                          <div className="space-y-1 border-t border-line pt-2.5">
+                            <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                              Documents
+                            </div>
                             {docs.map((d) => (
                               <button
                                 key={d.id}
                                 type="button"
                                 onClick={() => enq.learner_id && toggleDocument(enq.learner_id, d)}
-                                className="flex w-full items-center justify-between rounded px-1.5 py-1 text-xs hover:bg-slate-50"
+                                className="flex w-full items-center justify-between rounded-[10px] px-2 py-1 text-xs hover:bg-cream"
                               >
-                                <span>{DOC_LABEL[d.doc_type]}</span>
+                                <span className="text-ink">{DOC_LABEL[d.doc_type]}</span>
                                 <span
-                                  className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
-                                    d.status === "collected"
-                                      ? "bg-emerald-100 text-emerald-800"
-                                      : "bg-amber-100 text-amber-800"
+                                  className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                    d.status === "collected" ? "bg-mint text-ink" : "bg-butter text-ink"
                                   }`}
                                 >
                                   {d.status}
@@ -561,32 +560,32 @@ export default function EnquiriesPage() {
                           </div>
                         )}
 
-                        <div className="flex flex-wrap gap-1.5 pt-1">
+                        <div className="flex flex-wrap gap-1.5 pt-0.5">
                           {enq.status === "new" && (
                             <button
                               type="button"
                               onClick={() => handleTransition(enq.id, "contacted")}
-                              className="rounded bg-amber-600 px-2 py-1 text-xs font-medium text-white hover:bg-amber-700"
+                              className="rounded-[12px] bg-primary px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-primary-hover"
                             >
-                              Mark Contacted
+                              Mark contacted
                             </button>
                           )}
                           {enq.status === "contacted" && (
                             <button
                               type="button"
                               onClick={() => setTrialTarget(enq)}
-                              className="rounded bg-violet-600 px-2 py-1 text-xs font-medium text-white hover:bg-violet-700"
+                              className="rounded-[12px] bg-lavender px-2.5 py-1.5 text-xs font-semibold text-ink hover:opacity-90"
                             >
-                              Book Trial
+                              Book trial
                             </button>
                           )}
                           {(enq.status === "contacted" || enq.status === "trial_booked") && (
                             <button
                               type="button"
                               onClick={() => handleConvert(enq)}
-                              className="rounded bg-emerald-600 px-2 py-1 text-xs font-medium text-white hover:bg-emerald-700"
+                              className="rounded-[12px] bg-primary px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-primary-hover"
                             >
-                              Convert to Learner
+                              Convert to learner
                             </button>
                           )}
                           {(enq.status === "new" || enq.status === "contacted" || enq.status === "trial_booked") && (
@@ -596,7 +595,7 @@ export default function EnquiriesPage() {
                                 setLostTarget(enq);
                                 setLostReason("");
                               }}
-                              className="rounded border border-slate-300 px-2 py-1 text-xs text-slate-600 hover:bg-slate-100"
+                              className="rounded-[12px] border border-line bg-cream px-2.5 py-1.5 text-xs font-medium text-ink-muted hover:bg-cream-dark hover:text-ink"
                             >
                               Lost
                             </button>
@@ -613,33 +612,36 @@ export default function EnquiriesPage() {
       )}
 
       {lostTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4 backdrop-blur-[1px]">
           <form
             onSubmit={async (e) => {
               e.preventDefault();
               await handleTransition(lostTarget.id, "lost", lostReason);
               setLostTarget(null);
             }}
-            className="w-full max-w-md space-y-3 rounded-lg bg-white p-4 shadow-lg"
+            className="w-full max-w-md space-y-4 rounded-[20px] bg-card p-6 shadow-float"
           >
-            <h2 className="font-semibold">Mark {lostTarget.name} as Lost</h2>
+            <div>
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Close enquiry</div>
+              <h2 className="mt-0.5 text-lg font-semibold text-ink">Mark {lostTarget.name} as lost</h2>
+            </div>
             <input
               required
               placeholder="Reason (required)"
               value={lostReason}
               onChange={(e) => setLostReason(e.target.value)}
-              className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+              className={inputCls}
             />
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setLostTarget(null)}
-                className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+                className="rounded-[12px] border border-line bg-cream px-4 py-2 text-sm font-medium text-ink"
               >
                 Cancel
               </button>
-              <button type="submit" className="rounded-md bg-slate-800 px-3 py-1.5 text-sm text-white">
-                Confirm Lost
+              <button type="submit" className="rounded-[12px] bg-rose px-4 py-2 text-sm font-semibold text-ink">
+                Confirm lost
               </button>
             </div>
           </form>
@@ -647,26 +649,25 @@ export default function EnquiriesPage() {
       )}
 
       {trialTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <form onSubmit={handleBookTrial} className="w-full max-w-md space-y-3 rounded-lg bg-white p-4 shadow-lg">
-            <h2 className="font-semibold">Book Trial Lesson for {trialTarget.name}</h2>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4 backdrop-blur-[1px]">
+          <form onSubmit={handleBookTrial} className="w-full max-w-md space-y-4 rounded-[20px] bg-card p-6 shadow-float">
             <div>
-              <label className="block text-xs font-medium text-slate-600">Start time (IST) *</label>
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Trial lesson</div>
+              <h2 className="mt-0.5 text-lg font-semibold text-ink">Book trial for {trialTarget.name}</h2>
+            </div>
+            <div>
+              <label className={labelCls}>Start time (IST) *</label>
               <input
                 type="datetime-local"
                 required
                 value={trialStartsAt}
                 onChange={(e) => setTrialStartsAt(e.target.value)}
-                className="mt-1 w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+                className={inputCls}
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-600">Instructor (optional)</label>
-              <select
-                value={trialInstructorId}
-                onChange={(e) => setTrialInstructorId(e.target.value)}
-                className="mt-1 w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm"
-              >
+              <label className={labelCls}>Instructor (optional)</label>
+              <select value={trialInstructorId} onChange={(e) => setTrialInstructorId(e.target.value)} className={inputCls}>
                 <option value="">Auto-assign</option>
                 {instructors.map((i) => (
                   <option key={i.id} value={i.id}>
@@ -676,12 +677,8 @@ export default function EnquiriesPage() {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-600">Vehicle (optional)</label>
-              <select
-                value={trialVehicleId}
-                onChange={(e) => setTrialVehicleId(e.target.value)}
-                className="mt-1 w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm"
-              >
+              <label className={labelCls}>Vehicle (optional)</label>
+              <select value={trialVehicleId} onChange={(e) => setTrialVehicleId(e.target.value)} className={inputCls}>
                 <option value="">Auto-assign</option>
                 {vehicles
                   .filter((v) => v.vehicle_type === trialTarget.course.vehicle_type)
@@ -696,12 +693,12 @@ export default function EnquiriesPage() {
               <button
                 type="button"
                 onClick={() => setTrialTarget(null)}
-                className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+                className="rounded-[12px] border border-line bg-cream px-4 py-2 text-sm font-medium text-ink"
               >
                 Cancel
               </button>
-              <button type="submit" className="rounded-md bg-violet-600 px-3 py-1.5 text-sm text-white">
-                Book Trial
+              <button type="submit" className="rounded-[12px] bg-primary px-4 py-2 text-sm font-semibold text-white">
+                Book trial
               </button>
             </div>
           </form>
@@ -709,16 +706,19 @@ export default function EnquiriesPage() {
       )}
 
       {convertTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4 backdrop-blur-[1px]">
           <form
             onSubmit={(e) => {
               e.preventDefault();
               handleConvert(convertTarget, convertDob);
             }}
-            className="w-full max-w-md space-y-3 rounded-lg bg-white p-4 shadow-lg"
+            className="w-full max-w-md space-y-4 rounded-[20px] bg-card p-6 shadow-float"
           >
-            <h2 className="font-semibold">Convert {convertTarget.name} to Learner</h2>
-            <p className="text-xs text-slate-600">
+            <div>
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Enrollment</div>
+              <h2 className="mt-0.5 text-lg font-semibold text-ink">Convert {convertTarget.name} to learner</h2>
+            </div>
+            <p className="text-xs text-ink-muted">
               Date of birth is required to verify age eligibility for {convertTarget.course.name}.
             </p>
             <input
@@ -726,18 +726,18 @@ export default function EnquiriesPage() {
               required
               value={convertDob}
               onChange={(e) => setConvertDob(e.target.value)}
-              className="w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+              className={inputCls}
             />
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setConvertTarget(null)}
-                className="rounded-md border border-slate-300 px-3 py-1.5 text-sm"
+                className="rounded-[12px] border border-line bg-cream px-4 py-2 text-sm font-medium text-ink"
               >
                 Cancel
               </button>
-              <button type="submit" className="rounded-md bg-emerald-600 px-3 py-1.5 text-sm text-white">
-                Convert & Enroll
+              <button type="submit" className="rounded-[12px] bg-primary px-4 py-2 text-sm font-semibold text-white">
+                Convert &amp; enroll
               </button>
             </div>
           </form>
