@@ -85,11 +85,23 @@ def _queue(ctx: Context, *, kind: str, severity: str, title: str, detail: str, d
            branch_id: uuid.UUID, vehicle_id: uuid.UUID | None = None, instructor_id: uuid.UUID | None = None,
            lesson_id: uuid.UUID | None = None, fine_id: uuid.UUID | None = None,
            due_on: date | None = None) -> tuple[OfficeQueueItem, bool]:
-    """Idempotent by dedupe_key (UNIQUE): returns (item, created)."""
+    """Idempotent by dedupe_key (UNIQUE): returns (item, created_or_reopened)."""
     q = select(OfficeQueueItem).where(OfficeQueueItem.dedupe_key == dedupe_key).execution_options(
         include_deleted=True, all_branches=True)
     existing = ctx.db.scalar(q)
     if existing is not None:
+        if existing.status != "open" or existing.deleted_at is not None:
+            existing.status = "open"
+            existing.deleted_at = None
+            existing.resolved_at = None
+            existing.resolved_by = None
+            existing.resolution = None
+            existing.severity = severity
+            existing.title = title[:200]
+            existing.detail = detail
+            existing.due_on = due_on
+            ctx.db.flush()
+            return existing, True
         return existing, False
     item = OfficeQueueItem(branch_id=branch_id, kind=kind, severity=severity, title=title[:200], detail=detail,
                            dedupe_key=dedupe_key, vehicle_id=vehicle_id, instructor_id=instructor_id,
@@ -140,7 +152,7 @@ def resolve_item(ctx: Context, item_id: uuid.UUID, resolution: str) -> OfficeQue
         if not remaining:
             p = get_profile(ctx, item.vehicle_id, for_update=True)
             if p is not None and p.status == "broken_down":
-                p.status = "active"
+                p.status = "available"
                 p.unavailable_since = None
                 p.unavailable_reason = None
                 vehicle = _vehicle(ctx, item.vehicle_id)
@@ -228,6 +240,7 @@ def save_papers(ctx: Context, vehicle_id: uuid.UUID, data) -> VehicleFleetProfil
         except IntegrityError as exc:
             raise translate_integrity_error(exc) from None
     _resolve_stale_due_items(ctx, vehicle, p)
+    _sync_vehicle_due_alerts(ctx, vehicle, p, today(ctx))
     return p
 
 
@@ -249,6 +262,7 @@ def record_service(ctx: Context, vehicle_id: uuid.UUID, data) -> VehicleFleetPro
     p.service_due_km = data.next_due_km
     ctx.db.flush()
     _resolve_stale_due_items(ctx, _vehicle(ctx, vehicle_id), p)
+    _sync_vehicle_due_alerts(ctx, _vehicle(ctx, vehicle_id), p, today(ctx))
     return p
 
 
@@ -354,15 +368,6 @@ def fuel_logs(ctx: Context, vehicle_id: uuid.UUID, limit: int = 50) -> list[Fuel
                                .order_by(FuelLog.odometer_km.desc()).limit(limit)).all())
 
 
-def fuel_queue_items(ctx: Context, logs: list[FuelLog]) -> dict[uuid.UUID, OfficeQueueItem]:
-    keys = [f"fuel:{lg.id}" for lg in logs if lg.anomaly]
-    if not keys:
-        return {}
-    items = ctx.db.scalars(select(OfficeQueueItem).where(OfficeQueueItem.dedupe_key.in_(keys))).all()
-    by_key = {it.dedupe_key: it for it in items}
-    return {lg.id: by_key[f"fuel:{lg.id}"] for lg in logs if f"fuel:{lg.id}" in by_key}
-
-
 # =========================================================================================
 # Fuel log
 # =========================================================================================
@@ -397,19 +402,53 @@ def log_fuel(ctx: Context, vehicle_id: uuid.UUID, data) -> FuelLog:
     return log
 
 
-def _service_km_alert(ctx: Context, v: Vehicle, p: VehicleFleetProfile) -> None:
+def _service_km_alert(ctx: Context, v: Vehicle, p: VehicleFleetProfile) -> int:
     left = p.service_due_km - p.odometer_km
     if left <= 0:
-        _queue(ctx, kind="service_due", severity="critical", branch_id=v.branch_id, vehicle_id=v.id,
-               title=f"{v.registration_number} is due for service",
-               detail=f"Odometer {p.odometer_km} km reached the service reading of {p.service_due_km} km. "
-                      "The vehicle cannot be scheduled until the service is recorded.",
-               dedupe_key=f"due:{v.id}:km:{p.service_due_km}:due")
+        _, created = _queue(
+            ctx, kind="service_due", severity="critical", branch_id=v.branch_id, vehicle_id=v.id,
+            title=f"{v.registration_number} is due for service",
+            detail=f"Odometer {p.odometer_km} km reached the service reading of {p.service_due_km} km. "
+                   "The vehicle cannot be scheduled until the service is recorded.",
+            dedupe_key=f"due:{v.id}:km:{p.service_due_km}:due")
+        return int(created)
     elif left <= settings.service_warn_km:
-        _queue(ctx, kind="service_due", severity="warning", branch_id=v.branch_id, vehicle_id=v.id,
-               title=f"{v.registration_number}: service in {left} km",
-               detail=f"Odometer {p.odometer_km} km; service due at {p.service_due_km} km.",
-               dedupe_key=f"due:{v.id}:km:{p.service_due_km}:warn")
+        _, created = _queue(
+            ctx, kind="service_due", severity="warning", branch_id=v.branch_id, vehicle_id=v.id,
+            title=f"{v.registration_number}: service in {left} km",
+            detail=f"Odometer {p.odometer_km} km; service due at {p.service_due_km} km.",
+            dedupe_key=f"due:{v.id}:km:{p.service_due_km}:warn")
+        return int(created)
+    return 0
+
+
+def _sync_vehicle_due_alerts(ctx: Context, v: Vehicle, p: VehicleFleetProfile, day: date) -> int:
+    """Create or reopen due/expired paper & service queue items for one vehicle."""
+    created = 0
+    for what, due in _due_dates(v, p).items():
+        days_left = (due - day).days
+        lapsed = days_left <= 0 if what == "service" else days_left < 0
+        label = rules.PAPER_LABEL[what]
+        kind = "service_due" if what == "service" else "paper_due"
+        if lapsed:
+            tag, severity = "lapsed", "critical"
+            title = (f"{v.registration_number}: service due since {due:%d %b}" if what == "service"
+                     else f"{v.registration_number}: {rules.PAPER_NOUN[what]} expired on {due:%d %b}")
+            detail = "The vehicle cannot be scheduled until this is renewed."
+        else:
+            threshold = rules.alert_threshold(days_left, settings.alert_days)
+            if threshold is None:
+                continue
+            tag, severity = str(threshold), ("warning" if threshold <= 7 else "info")
+            when = "tomorrow" if days_left == 1 else f"in {days_left} days"
+            title = f"{v.registration_number}: {rules.PAPER_NOUN[what]} due {when}"
+            detail = (f"{label} {'due' if what == 'service' else 'expires'} on {due:%d %b %Y}. "
+                      "After that the vehicle is blocked from scheduling.")
+        _, new = _queue(ctx, kind=kind, severity=severity, branch_id=v.branch_id, vehicle_id=v.id, title=title,
+                        detail=detail, dedupe_key=f"due:{v.id}:{what}:{due.isoformat()}:{tag}", due_on=due)
+        created += int(new)
+    created += _service_km_alert(ctx, v, p)
+    return created
 
 
 # =========================================================================================
@@ -422,33 +461,7 @@ def run_due_alerts(ctx: Context) -> dict:
     day = today(ctx)
     rows = ctx.db.execute(select(Vehicle, VehicleFleetProfile).join(
         VehicleFleetProfile, VehicleFleetProfile.vehicle_id == Vehicle.id).where(Vehicle.is_active.is_(True))).all()
-    created = 0
-    for v, p in rows:
-        for what, due in _due_dates(v, p).items():
-            days_left = (due - day).days
-            lapsed = days_left <= 0 if what == "service" else days_left < 0
-            label = rules.PAPER_LABEL[what]
-            kind = "service_due" if what == "service" else "paper_due"
-            if lapsed:
-                tag, severity = "lapsed", "critical"
-                title = (f"{v.registration_number}: service due since {due:%d %b}" if what == "service"
-                         else f"{v.registration_number}: {rules.PAPER_NOUN[what]} expired on {due:%d %b}")
-                detail = "The vehicle cannot be scheduled until this is renewed."
-            else:
-                threshold = rules.alert_threshold(days_left, settings.alert_days)
-                if threshold is None:
-                    continue
-                tag, severity = str(threshold), ("warning" if threshold <= 7 else "info")
-                when = "tomorrow" if days_left == 1 else f"in {days_left} days"
-                title = f"{v.registration_number}: {rules.PAPER_NOUN[what]} due {when}"
-                detail = (f"{label} {'due' if what == 'service' else 'expires'} on {due:%d %b %Y}. "
-                          "After that the vehicle is blocked from scheduling.")
-            _, new = _queue(ctx, kind=kind, severity=severity, branch_id=v.branch_id, vehicle_id=v.id, title=title,
-                            detail=detail, dedupe_key=f"due:{v.id}:{what}:{due.isoformat()}:{tag}", due_on=due)
-            created += new
-        before = ctx.db.scalar(select(func.count()).select_from(OfficeQueueItem))
-        _service_km_alert(ctx, v, p)
-        created += ctx.db.scalar(select(func.count()).select_from(OfficeQueueItem)) - before
+    created = sum(_sync_vehicle_due_alerts(ctx, v, p, day) for v, p in rows)
     return {"run_on": day, "vehicles_checked": len(rows), "alerts_created": created}
 
 

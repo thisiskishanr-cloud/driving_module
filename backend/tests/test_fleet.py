@@ -632,3 +632,90 @@ def test_vehicle_without_fleet_record_is_reported(client, world):
     assert all(c["schedulable"] for c in cards)
     # A vehicle with no fleet record yet is governed by the scheduling rules alone (insurance).
     assert book(client, office, world.enrollments["vikram"], at(TOMORROW, 9)).status_code == 201
+
+
+def test_fines_list_and_create_for_office_and_owner(client, fleet, clock):
+    office = login(client, fleet.emails["office"])
+    owner = login(client, fleet.emails["owner"])
+    w = fleet
+    clock.set(ist_datetime(DAY0, time(6)))
+    book(client, office, w.enrollments["vikram"], at(DAY0, 10), vehicle_id=w.vehicles["car1"]).json()
+    clock.set(ist_datetime(DAY0, time(18)))
+
+    r_empty = client.get("/api/v1/fleet/fines", headers=office)
+    assert r_empty.status_code == 200 and r_empty.json() == []
+
+    r_create = client.post("/api/v1/fleet/fines", headers=office, json={
+        "vehicle_id": str(w.vehicles["car1"]), "amount_paise": 50000,
+        "offence": "No parking", "challan_number": "KL-FINE-200", "occurred_at": at(DAY0, 14),
+    })
+    assert r_create.status_code == 201 and r_create.json()["status"] == "unattributed"
+    assert len(_queue("fine_unattributed")) == 1
+
+    r_list_office = client.get("/api/v1/fleet/fines", headers=office)
+    r_list_owner = client.get("/api/v1/fleet/fines", headers=owner)
+    assert r_list_office.status_code == 200 and len(r_list_office.json()) == 1
+    assert r_list_owner.status_code == 200 and r_list_owner.json()[0]["challan_number"] == "KL-FINE-200"
+
+    r_card = client.get(f"/api/v1/fleet/vehicles/{w.vehicles['car1']}", headers=office)
+    assert r_card.status_code == 200 and r_card.json()["open_items"] >= 1
+
+
+def test_service_due_soon_on_off_on_cycle_reopens_queue_item(client, fleet, clock):
+    office = login(client, fleet.emails["office"])
+    vid = fleet.vehicles["car1"]
+    due_soon = (DAY0 + timedelta(days=5)).isoformat()
+    far = (DAY0 + timedelta(days=90)).isoformat()
+
+    r1 = client.put(f"/api/v1/fleet/vehicles/{vid}/papers", headers=office, json={"service_due_on": due_soon})
+    assert r1.status_code == 200
+    items_on = _queue("service_due", vehicle_id=vid)
+    assert len(items_on) == 1 and items_on[0].status == "open"
+
+    r2 = client.put(f"/api/v1/fleet/vehicles/{vid}/papers", headers=office, json={"service_due_on": far})
+    assert r2.status_code == 200
+    items_off = _queue("service_due", vehicle_id=vid)
+    assert len(items_off) == 1 and items_off[0].status == "resolved"
+
+    r3 = client.put(f"/api/v1/fleet/vehicles/{vid}/papers", headers=office, json={"service_due_on": due_soon})
+    assert r3.status_code == 200
+    items_reopened = _queue("service_due", vehicle_id=vid)
+    assert len(items_reopened) == 1 and items_reopened[0].status == "open"
+    assert items_reopened[0].resolution is None and items_reopened[0].resolved_at is None
+
+
+def test_resolve_queue_item_while_condition_true_reopens_on_jobs_run(client, fleet, clock):
+    office = login(client, fleet.emails["office"])
+    vid = fleet.vehicles["car1"]
+    due_soon = (DAY0 + timedelta(days=5)).isoformat()
+
+    client.put(f"/api/v1/fleet/vehicles/{vid}/papers", headers=office, json={"service_due_on": due_soon})
+    [item] = _queue("service_due", vehicle_id=vid)
+    assert item.status == "open"
+
+    r_res = client.post(f"/api/v1/fleet/queue/{item.id}/resolve", headers=office,
+                        json={"resolution": "Acknowledged by office"})
+    assert r_res.status_code == 200 and r_res.json()["status"] == "resolved"
+
+    r_job1 = client.post("/api/v1/fleet/jobs/run", headers=office)
+    assert r_job1.status_code == 200 and r_job1.json()["alerts_created"] == 1
+    items = _queue("service_due", vehicle_id=vid)
+    assert len(items) == 1 and items[0].status == "open"
+
+    r_job2 = client.post("/api/v1/fleet/jobs/run", headers=office)
+    assert r_job2.status_code == 200 and r_job2.json()["alerts_created"] == 0
+    assert len(_queue("service_due", vehicle_id=vid)) == 1
+
+
+def test_expired_fitness_blocks_vehicle_and_creates_queue_item_immediately(client, fleet):
+    office = login(client, fleet.emails["office"])
+    vid = fleet.vehicles["car1"]
+    yesterday = (DAY0 - timedelta(days=1)).isoformat()
+
+    r = client.put(f"/api/v1/fleet/vehicles/{vid}/papers", headers=office, json={"fitness_expires_on": yesterday})
+    assert r.status_code == 200
+    assert r.json()["schedulable"] is False
+    assert r.json()["blocked"]["code"] == "VEHICLE_FITNESS_EXPIRED"
+
+    items = _queue("paper_due", vehicle_id=vid)
+    assert any(i.status == "open" and i.severity == "critical" for i in items)

@@ -37,7 +37,7 @@ from app.modules.fleet.schemas import (
 )
 from app.modules.learners.models import Learner
 from app.modules.lessons import service as lessons
-from app.modules.lessons.models import Lesson
+from app.modules.lessons.models import Instructor, Lesson
 
 router = APIRouter(prefix="/fleet", tags=["fleet"], responses=ERROR_RESPONSES)
 
@@ -94,28 +94,7 @@ def record_service(vehicle_id: uuid.UUID, body: ServiceIn, ctx: Context = Depend
 
 @router.get("/vehicles/{vehicle_id}/fuel", response_model=list[FuelLogOut])
 def list_fuel(vehicle_id: uuid.UUID, ctx: Context = Depends(get_ctx)):
-    logs = service.fuel_logs(ctx, vehicle_id)
-    q_by_log = service.fuel_queue_items(ctx, logs)
-    out = []
-    for lg in logs:
-        item = q_by_log.get(lg.id)
-        out.append(
-            FuelLogOut(
-                id=lg.id,
-                vehicle_id=lg.vehicle_id,
-                filled_at=lg.filled_at,
-                litres=lg.litres,
-                odometer_km=lg.odometer_km,
-                amount_paise=lg.amount_paise,
-                km_since_last=lg.km_since_last,
-                km_per_litre=lg.km_per_litre,
-                anomaly=lg.anomaly,
-                anomaly_reason=lg.anomaly_reason,
-                queue_status=item.status if item else None,
-                queue_resolution=item.resolution if item else None,
-            )
-        )
-    return out
+    return service.fuel_logs(ctx, vehicle_id)
 
 
 @router.post("/vehicles/{vehicle_id}/fuel", response_model=FuelLogOut, status_code=status.HTTP_201_CREATED)
@@ -180,17 +159,14 @@ def absence_affected(absence_id: uuid.UUID, ctx: Context = Depends(get_ctx)):
 
 # ---- fines -----------------------------------------------------------------------------
 def _fine_out(ctx: Context, f) -> FineOut:
-    lesson = ctx.db.get(Lesson, f.lesson_id) if f.lesson_id else None
+    instructor = ctx.db.get(Instructor, f.instructor_id) if f.instructor_id else None
     learner = ctx.db.get(Learner, f.learner_id) if f.learner_id else None
-    q_item = service.fine_queue_item(ctx, f.id) if f.status == "unattributed" else None
     return FineOut(id=f.id, vehicle_id=f.vehicle_id,
                    vehicle_registration=lessons.get_vehicle(ctx, f.vehicle_id).registration_number,
                    occurred_at=f.occurred_at, occurred_at_local=ist_iso(f.occurred_at), amount_paise=f.amount_paise,
                    offence=f.offence, challan_number=f.challan_number, status=f.status, lesson_id=f.lesson_id,
-                   instructor_name=lesson.instructor.full_name if lesson else None,
-                   learner_name=learner.full_name if learner else None,
-                   queue_status=q_item.status if q_item else None,
-                   queue_resolution=q_item.resolution if q_item else None)
+                   instructor_name=instructor.full_name if instructor else None,
+                   learner_name=learner.full_name if learner else None)
 
 
 @router.post("/fines", response_model=FineOut, status_code=status.HTTP_201_CREATED)
