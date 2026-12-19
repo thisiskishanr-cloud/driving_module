@@ -97,7 +97,26 @@ export const LOCAL_VEHICLE_PHOTOS: Record<string, LocalPhoto> = {
   },
   "toyota etios liva": { src: "/vehicles/toyota-etios-liva.jpg", kind: "photo" },
   "toyota liva": { src: "/vehicles/toyota-etios-liva.jpg", kind: "photo" },
-  "maruti suzuki dzire": { src: "/vehicles/maruti-suzuki-dzire.jpg", kind: "photo" },
+  "maruti suzuki dzire": {
+    src: "/vehicles/maruti-suzuki-dzire.png",
+    kind: "cutout",
+    meta: { width: 820, height: 316, facing: "left", lengthMm: 3995 },
+  },
+  "maruti suzuki baleno": {
+    src: "/vehicles/maruti-suzuki-baleno.png",
+    kind: "cutout",
+    meta: { width: 820, height: 341, facing: "left", lengthMm: 3990 },
+  },
+  "hyundai grand i10": {
+    src: "/vehicles/hyundai-grand-i10.png",
+    kind: "cutout",
+    meta: { width: 790, height: 346, facing: "left", lengthMm: 3815 },
+  },
+  "tata tiago": {
+    src: "/vehicles/tata-tiago.png",
+    kind: "cutout",
+    meta: { width: 780, height: 323, facing: "left", lengthMm: 3765 },
+  },
 };
 // Other spellings of the same models that fleet records commonly use.
 for (const [alias, key] of [
@@ -106,6 +125,11 @@ for (const [alias, key] of [
   ["maruti dzire", "maruti suzuki dzire"],
   ["suzuki dzire", "maruti suzuki dzire"],
   ["swift dzire", "maruti suzuki dzire"],
+  ["maruti baleno", "maruti suzuki baleno"],
+  ["suzuki baleno", "maruti suzuki baleno"],
+  ["grand i10", "hyundai grand i10"],
+  ["hyundai i10", "hyundai grand i10"],
+  ["tiago", "tata tiago"],
   ["maruti suzuki s presso", "maruti suzuki s-presso"],
   ["maruti s-presso", "maruti suzuki s-presso"],
   ["maruti s presso", "maruti suzuki s-presso"],

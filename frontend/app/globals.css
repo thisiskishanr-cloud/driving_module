@@ -128,13 +128,14 @@ progress.fg-progress::-moz-progress-bar {
 }
 .ln-inset {
   background: #fff;
-  box-shadow: 0 16px 40px -26px rgb(18 18 20 / 0.35), 0 0 0 1px rgb(18 18 20 / 0.06);
+  box-shadow: 0 20px 44px -26px rgb(18 18 20 / 0.38), 0 0 0 1px rgb(18 18 20 / 0.06);
 }
 /* black tile with a faint red glow, like the reference's dark promo card */
 .ln-dark {
   background:
-    radial-gradient(120% 140% at 100% 0%, rgb(232 38 47 / 0.28), transparent 55%),
-    linear-gradient(160deg, #1d1d21 0%, #0d0d0f 100%);
+    radial-gradient(120% 140% at 100% 0%, rgb(232 38 47 / 0.32), transparent 55%),
+    linear-gradient(160deg, #1f1f24 0%, #0b0b0d 100%);
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.08) inset;
   color: #fff;
 }
 /* primary red action with a soft glow */
@@ -211,14 +212,15 @@ progress.fg-progress::-moz-progress-bar {
    thin progress dashes. Movement is horizontal only; JS sets the transforms, CSS the look. */
 .sr-stage {
   background:
-    radial-gradient(70% 55% at 50% 80%, rgb(255 255 255 / 0.98), transparent 72%),
-    radial-gradient(55% 65% at 88% 6%, rgb(232 38 47 / 0.07), transparent 70%),
-    linear-gradient(180deg, #e6e6e9 0%, #f1f1f3 58%, #ececef 100%);
+    radial-gradient(72% 58% at 50% 82%, rgb(255 255 255 / 1), transparent 72%),
+    radial-gradient(55% 65% at 88% 6%, rgb(232 38 47 / 0.08), transparent 70%),
+    linear-gradient(180deg, #e2e2e6 0%, #f1f1f4 58%, #eaeae8 100%);
+  box-shadow: 0 0 0 1px rgb(18 18 20 / 0.04) inset;
 }
 .sr-bigtype {
-  color: #ffffff;
-  letter-spacing: -0.04em;
-  text-shadow: 0 2px 0 rgb(18 18 20 / 0.05), 0 30px 60px rgb(18 18 20 / 0.06);
+  color: rgb(255 255 255 / 0.92);
+  letter-spacing: -0.045em;
+  text-shadow: 0 2px 0 rgb(18 18 20 / 0.04), 0 32px 64px rgb(18 18 20 / 0.08);
 }
 .sr-floor {
   background: linear-gradient(180deg, rgb(234 234 237 / 0) 0%, rgb(234 234 237 / 0.8) 30%, #e9e9ec 100%);
