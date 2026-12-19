@@ -263,10 +263,114 @@ Existing rows become `on_road`, and every phase-1 test passes unchanged. Nothing
 - Booking the suggested extra lessons is still a manual step on the Book screen; editing a submitted
   rating isn't supported; question images (signs are described in words).
 
+## Fleet & disruptions (phase 3)
+
+### Migration graph fix (done first)
+
+Upgrading a database stamped at `enquiries_0001` + `licence_0001` to include money failed. The cause
+was that `money_0001.depends_on` (and others) listed revisions that were already ancestors of other
+listed ones. Alembic then removes the same head twice, which raises `KeyError` in `update_to_step`, or
+reports "overlaps with other requested revisions" once the version table holds a revision and its
+ancestor. The fixes:
+
+- Every `depends_on` is now **minimal**, and `test_every_depends_on_is_minimal` enforces it.
+- `python -m app.manage migrate` first drops redundant ancestor rows from `alembic_version` (logged),
+  so databases stamped by the old graph upgrade cleanly.
+- `tests/test_migrations.py` upgrades a pre-money database to head, a pre-fleet (money-head) database,
+  databases with redundant rows (raw Alembic still fails, `migrate()` repairs), and a database migrated
+  with the old money dependency.
+
+### What was built (`app/modules/fleet`)
+
+| Area | Behaviour | DB guarantee |
+|---|---|---|
+| **Vehicle record** | Papers: insurance (on `vehicles`), fitness, PUC. Service due by date *or* odometer. Badges: ok / due soon (30 days, 500 km) / expired. An expired paper, due service or breakdown takes the vehicle out of planning: an explicit request gets `VEHICLE_*`, and auto-assign and availability skip it. | `trg_fleet_lessons_resource_guard` on `lessons` (insurance, fitness, PUC, service, availability) |
+| **Alerts** | `fleet.jobs` (compose `fleet-jobs`, every 5 min) queues the tightest reached 30/7/1-day alert per paper/service date, then "lapsed". Renewing a paper or recording a service resolves its alerts. | `uq_office_queue_items_dedupe_key`: one alert per key |
+| **Fuel log** | Odometer is required and can't go backwards. Mileage uses the full-tank method (km since last fill ÷ litres). Outside the band (car 8–22, two-wheeler 25–75 km/l, `FG_FLEET_*`) it is flagged and queued. Fills update the odometer, which can make service due. | `trg_fleet_fuel_odometer` |
+| **Breakdown** | `POST /fleet/vehicles/{id}/breakdown` flags the vehicle and emits `fleet.VehicleBrokeDown` in one transaction. The handler interrupts the lesson in progress and queues every upcoming lesson. The screen lists them with replacement vehicles (free, same type, papers valid) and one-click Reassign, which goes through `lessons.reassign_lesson`, so conflicts are re-checked. The learner is notified through the notification interface. | lesson exclusion constraints + resource trigger |
+| **Interrupted lesson** | Not consumed: the package lesson returns to the learner's balance (a paid extra is marked refunded). A `lesson_interruptions` row records minutes driven and minutes re-credited, and the learner is told. | `uq_lesson_interruptions_lesson_id` |
+| **InstructorUnavailable** | Recording an absence blocks the instructor at once. The handler queues every affected lesson, marked critical when no eligible replacement exists. Suggestions are planner dry runs, so the woman-instructor requirement, shift, licence, vehicle class and overlaps all apply. Items stay open until the lesson is reassigned, cancelled, or resolved with a note: never silently dropped. | `ck_lessons_woman_instructor_required` (existing), `ex_instructor_absences_overlap`, resource trigger |
+| **Waitlist** | Only a genuinely full slot can be waitlisted (`SLOT_AVAILABLE` otherwise). `LessonCancelled` offers the freed instructor (and vehicle, if usable) to the first eligible learner in FIFO order: planner, booking guards (licence) and caps all apply. The offer lasts 30 min (capped at the slot start). Decline or expiry passes it on. Claiming is an ordinary `book_lesson`. | `uq_waitlist_offers_one_live_per_slot`, `uq_waitlist_entries_live`, lesson exclusion constraints pick one winner |
+| **Fines** | A fine (vehicle + time) is traced to the lesson that held the vehicle at that minute: the blocking window including pickup travel, or the driven part of an interrupted lesson. A no-show attributes to the instructor only. With no match (or an impossible double match) it is `unattributed`, and a critical item goes to the office queue. The system never guesses. | `trg_fleet_fine_attribution` refuses a lesson that didn't have the vehicle then |
+| **Idempotency** | Handlers are keyed by event ID through the framework ledger. Each handler is also idempotent on its own (offer per freed slot, interruption per lesson, queue item per dedupe key, notification per event ID), so even a lost ledger plus full redelivery changes nothing (tested). | unique keys above + `learner_notifications.event_id` |
+
+**Frontend** (existing tokens: cream, deep teal, amber, pastel status colours, rounded cards):
+
+- **Fleet** screen (owner/office; instructors read-only plus fuel logging): vehicle cards with
+  insurance/fitness/PUC/service badges and schedulable/blocked/broken-down state. The vehicle panel
+  has papers, service, the fuel form and log, and the breakdown action with its reassignment list.
+- **Office queue** tab: severity, kind, "Show replacements" with one-click reassign, resolve with a note.
+- **Instructor absences** tab with per-absence reassignment lists, and a **Fines** tab that records and traces fines.
+- **Timetable:** a waitlist strip per full slot. Staff see who is in line and live offers; learners
+  can claim, pass or leave. **Book lesson** offers "Join waitlist" when the slot is full.
+
+### Touches to core/ and scheduling (and why)
+
+- `core/`: none. `app/manage.py` (the migrate entry point) gained the version-table normalisation.
+- `lessons` (scheduling):
+  1. `policies.register_resource_block_provider`, a second extension point next to booking guards.
+     `load_day` collects the blocks and `plan_slot` refuses blocked vehicles and instructors with the
+     provider's code. Without it, fleet could only refuse explicit vehicle requests: auto-assign and the
+     availability search would still offer a car with expired papers.
+  2. `reassign_lesson` (same lock order, re-plans through `plan_slot` with the lesson excluded,
+     UPDATE in a SAVEPOINT so the exclusion constraints arbitrate) and `interrupt_lesson` (close
+     without consuming). Fleet must never write lesson rows itself.
+  3. `load_day(..., exclude_lesson_id)`, a `LessonReassigned` event, a `lessons.reassign` permission,
+     and `booking_cap_violation` (a public wrapper of the cap check) for waitlist eligibility.
+
+  No existing constraint was changed. The fleet trigger on `lessons` only *adds* refusals.
+- The money module's tests had two broken assertions (`AuditLog.table_name`, `clock.set(str)`); both
+  are fixed. Ruff still reports line-length/naming nits in the imported money code and the seed's
+  enquiry block; that code is otherwise untouched.
+
+### Demo (after `docker compose up --build`, password `FirstGear@123`)
+
+1. `office@firstgear.in` → **Fleet**:
+   - KL 07 CC 3303 is *Blocked* (fitness expired yesterday).
+   - CD 4404 shows *PUC due soon*, CB 2202 and SB 6606 show *Service due soon*.
+   - CA 1101's last fill is a mileage anomaly.
+2. **Office queue** tab: the seeded items are
+   - an untraced parking fine, while the seat-belt fine was traced to Vikram's lesson;
+   - Joseph's absence escalating Priya's lesson (critical, no woman/any instructor free at 17:00);
+   - the paper, service and mileage alerts.
+3. Select **KL 07 CA 1101** → *Report breakdown*. Its four upcoming lessons appear.
+   - Aisha's 07:00 shows "No free replacement · escalated", because the 07:00 block is full.
+   - Neha's 10:00 can be moved with one click.
+   - Booking CA 1101 now fails with `VEHICLE_UNAVAILABLE`.
+4. **Timetable** (tomorrow): Kiran (#1) and Arjun (#2) are waitlisted for the full 07:00 block.
+   Cancel Priya's 07:00 lesson, and within seconds the worker offers it to Kiran.
+5. As `kiran@learner.in`, the timetable shows *Claim until …*. Claim it: the 07:00 lesson appears with
+   Deepa on a two-wheeler.
+6. **Fines** tab: enter a challan for a time with no lesson → "No lesson · office to trace".
+
+### New error codes
+
+`VEHICLE_FITNESS_EXPIRED`, `VEHICLE_PUC_EXPIRED`, `VEHICLE_SERVICE_DUE`, `VEHICLE_UNAVAILABLE`,
+`INSTRUCTOR_UNAVAILABLE`, `FLEET_RECORD_MISSING`, `FLEET_RECORD_EXISTS`, `ODOMETER_WENT_BACKWARDS`,
+`VEHICLE_ALREADY_UNAVAILABLE`, `ABSENCE_OVERLAPS`, `NOTHING_TO_CHANGE`, `LESSON_NOT_IN_PROGRESS`,
+`SLOT_AVAILABLE`, `ALREADY_WAITLISTED`, `OFFER_NOT_OPEN`, `OFFER_EXPIRED`, `OFFER_ALREADY_MADE`,
+`FINE_ALREADY_RECORDED`, `FINE_ATTRIBUTION_INVALID`.
+
+### Left out of phase 3
+
+- A vehicle with **no fleet record yet** is still schedulable under the original rules (insurance
+  only) and shows "Not recorded" badges. Making a record mandatory would block every existing vehicle
+  until the office fills in its papers.
+- **Withdrawing an absence** early, and manual **attribution of an untraced fine** (the office resolves
+  the queue item with a note). Fines are not charged to anyone's ledger.
+- **Partial-lesson time credit** is recorded (minutes re-credited) but not bookable as a short lesson.
+  The whole package lesson is returned instead.
+- Offers go to one learner at a time (no broadcast). SMS/WhatsApp delivery stays behind the
+  `LearnerNotifier` interface (in-app inbox + log today).
+- The absence trigger and a concurrent booking for the same instructor are not serialised. The
+  handler lists affected lessons at handling time, so a lesson that slips in is still escalated.
+
 ## Test results
 
-**91 passed**, all against real PostgreSQL migrated by the real migrations. They also pass inside Docker
-(`docker compose --profile test run --rm tests`). `ruff check` is clean, and the frontend passes `tsc` and `next build`.
+**126 passed** (phase 3), all against real PostgreSQL 16 migrated by the real migrations
+(`docker compose --profile test run --rm tests` runs the same suite; the phase 3 run was on a local
+PostgreSQL + Redis, not inside Docker). `ruff check` is clean for everything except the nits in the
+imported money code noted above. The frontend passes `tsc` and `next build`.
 
 | File | Covers |
 |---|---|
@@ -279,6 +383,9 @@ Existing rows become `on_road`, and every phase-1 test passes unchanged. Nothing
 | `test_licence.py` (10) | LL dates computed in DB == Python (month-end clamping), typed dates refused; test before issue + 30d blocked (service and DB trigger); after expiry blocked, expiry day allowed; LL/practised-vehicle prerequisites; **test-day vehicle can't be booked for a lesson at the same time** (API + exclusion constraint), test slot protected from ordinary cancel; fail → suggestion → retest gate → pass → self-report ignored → four-eyes verify (service + DB); **on-road without valid LL blocked**, theory/simulator exempt, expired LL, policy flag off; **expiry alert job idempotent** (re-run, CLI run, double dispatch, thresholds, DB unique key); learner/instructor access |
 | `test_progress.py` (9) | **instructor cannot rate another instructor's lesson** (404, plus 403 for other roles, plus DB trigger); rating rules; **RBAC on progress** for all four roles; 30-question bank; practice flow (no answer leak, resume, random order, scoring, server-side timeout); **readiness recomputes identically** (shuffled inputs, repeated API reads); worked example and weighting |
 | `test_enquiries.py` (7) | the enquiries pipeline (two pre-existing failures fixed: `ctx.branch_id`, `OutboxEvent.created_at`) |
+| `test_fleet.py` (17) | **expired-insurance vehicle unschedulable** (explicit, auto-assign, availability, raw insert vs trigger); fitness/PUC/service-date/odometer blocking (service + DB); fuel odometer + anomaly; alerts once per threshold; **breakdown reassign respects conflicts and hard constraints**; **parallel reassign race → one winner**; **interrupted lesson not consumed** (counters, minutes, notification); **instructor absence keeps the woman-instructor rule** and escalates; waitlist full-slot-only, FIFO offer, decline, expiry pass-on; **parallel claims + direct booking = exactly one winner**; **duplicate delivery (ledger wiped, all events re-queued) = no double notification/booking**; **fine with no active lesson flagged, not attributed** (DB refuses a guess); interrupted-lesson fines; permissions |
+| `test_migrations.py` (6) | **pre-money stamped DB → head**, pre-fleet DB → head, redundant version rows repaired, old money dependency, minimal `depends_on`, graph order |
+| `test_money.py` (7) | imported money module (two broken assertions fixed) |
 | `test_framework.py` (8) | **migrations == models** (Alembic autogenerate diff is empty), module discovery order, undeclared permission crashes, paise/₹ formatting, UTC/IST, OpenAPI error docs, validation error shape, **seed idempotent** |
 
 The pattern was also checked: a `payments` module copied from PATTERN.md's code blocks, with no core

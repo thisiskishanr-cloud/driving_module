@@ -33,6 +33,9 @@ from app.modules.enquiries.schemas import (
     EnquiryCreate,
     TransitionStatusIn,
 )
+from app.modules.fleet import service as fleet
+from app.modules.fleet.models import Fine, FuelLog, InstructorAbsence, VehicleFleetProfile, WaitlistEntry
+from app.modules.fleet.schemas import FineIn, FuelIn, PapersIn
 from app.modules.learners import service as learners
 from app.modules.learners.models import Learner
 from app.modules.learners.schemas import LearnerCreate
@@ -254,6 +257,86 @@ def _seed_tests(db, branch_id, today: date, enrollment_of: dict[str, Enrollment]
         _savepoint_step(db, "test:Vikram Iyer", _vikram)
 
 
+# Fleet records per vehicle: (fitness, PUC, service date) in days from today, service odometer reading.
+# Chosen so the fleet screen shows every badge: an expired fitness certificate (blocked), a PUC due in
+# five days, a service due by odometer soon, a service date inside the 30-day window.
+FLEET = {
+    "KL 07 CA 1101": (400, 100, 60, 20_000),
+    "KL 07 CB 2202": (380, 140, 90, 25_000),
+    "KL 07 CC 3303": (-1, 120, 75, 40_000),
+    "KL 07 CD 4404": (420, 5, 120, 30_000),
+    "KL 07 SA 5505": (500, 160, 45, 12_000),
+    "KL 07 SB 6606": (510, 170, 20, 15_000),
+}
+# (registration, days ago, odometer km, litres). The third CA 1101 fill is a mileage anomaly.
+FUEL = [
+    ("KL 07 CA 1101", 20, 18_200, "30"), ("KL 07 CA 1101", 11, 18_620, "28"), ("KL 07 CA 1101", 3, 18_760, "30"),
+    ("KL 07 CB 2202", 6, 24_700, "32"),
+    ("KL 07 SA 5505", 9, 8_100, "4.5"), ("KL 07 SA 5505", 2, 8_330, "4.6"),
+]
+
+
+def _vehicle_by_reg(db, reg: str) -> Vehicle:
+    return db.scalar(select(Vehicle).where(Vehicle.registration_number == reg))
+
+
+def _seed_fleet_records(db, branch_id, now, today: date) -> None:
+    ctx = Context.system(db, branch_id, FixedClock(now))
+    for reg, (fit, puc, service_on, service_km) in FLEET.items():
+        v = _vehicle_by_reg(db, reg)
+        if v is None or db.scalar(select(VehicleFleetProfile.id).where(VehicleFleetProfile.vehicle_id == v.id)):
+            continue
+        papers = PapersIn(fitness_expires_on=today + timedelta(days=fit), puc_expires_on=today + timedelta(days=puc),
+                          service_due_on=today + timedelta(days=service_on), service_due_km=service_km)
+        _savepoint_step(db, f"fleet:{reg}", lambda v=v, papers=papers: fleet.save_papers(ctx, v.id, papers))
+    for reg, days_ago, odo, litres in FUEL:
+        v = _vehicle_by_reg(db, reg)
+        if v is None or db.scalar(select(FuelLog.id).where(FuelLog.vehicle_id == v.id, FuelLog.odometer_km == odo)):
+            continue
+        filled = now - timedelta(days=days_ago)
+        _savepoint_step(db, f"fuel:{reg}:{odo}", lambda v=v, odo=odo, litres=litres, filled=filled: fleet.log_fuel(
+            Context.system(db, branch_id, FixedClock(filled)), v.id,
+            FuelIn(litres=litres, odometer_km=odo, amount_paise=int(float(litres) * 10_500))))
+
+
+def _seed_fleet_demo(db, branch_id, now, today: date, enrollment_of: dict[str, Enrollment]) -> None:
+    """Disruptions for the office queue: fines (one traceable, one not), an instructor absence that
+    hits a booked lesson, and two learners waitlisted for tomorrow's full 07:00 block."""
+    ctx = Context.system(db, branch_id, FixedClock(now))
+    vikram_past = db.scalar(select(Lesson).where(
+        Lesson.learner_id == enrollment_of["Vikram Iyer"].learner_id, Lesson.status == "completed",
+        Lesson.starts_at < now - timedelta(days=9)).order_by(Lesson.starts_at.desc()))
+    fines = []
+    if vikram_past is not None:
+        fines.append(("KL-CHN-2026-0912", vikram_past.vehicle_id, vikram_past.starts_at + timedelta(minutes=20),
+                      "Driving without seat belt (learner)", 50_000))
+    car1 = _vehicle_by_reg(db, "KL 07 CA 1101")
+    if car1 is not None:
+        night = ist_datetime(today - timedelta(days=3), time(21, 30))
+        fines.append(("KL-CHN-2026-1044", car1.id, night, "Parking in a no-parking zone, MG Road", 100_000))
+    for challan, vehicle_id, at, offence, amount in fines:
+        if db.scalar(select(Fine.id).where(Fine.challan_number == challan)) is None:
+            fine = FineIn(vehicle_id=vehicle_id, occurred_at=at, amount_paise=amount, offence=offence,
+                          challan_number=challan)
+            _savepoint_step(db, f"fine:{challan}", lambda fine=fine: fleet.record_fine(ctx, fine))
+
+    joseph = db.scalar(select(Instructor).where(Instructor.full_name == "Joseph Mathew"))
+    if joseph is not None and db.scalar(select(InstructorAbsence.id).where(
+            InstructorAbsence.instructor_id == joseph.id)) is None:
+        day = today + timedelta(days=2)
+        _savepoint_step(db, "absence:Joseph", lambda: fleet.report_absence(
+            ctx, joseph.id, starts_at=ist_datetime(day, time(12)), ends_at=ist_datetime(day, time(20)),
+            reason="Family function"))
+
+    seven = ist_datetime(today + timedelta(days=1), time(7))
+    for name in ("Kiran Joseph", "Arjun Das"):          # two-wheeler learners; every 07:00 instructor is taken
+        enrollment = enrollment_of[name]
+        if db.scalar(select(WaitlistEntry.id).where(WaitlistEntry.enrollment_id == enrollment.id)) is None:
+            _savepoint_step(db, f"waitlist:{name}", lambda e=enrollment: fleet.join_waitlist(
+                ctx, enrollment_id=e.id, starts_at=seven, lesson_type="on_road"))
+    fleet.run_due_alerts(ctx)
+
+
 def run() -> None:
     logging.basicConfig(level=logging.INFO)
     registry.load_modules()
@@ -290,6 +373,8 @@ def run() -> None:
                 lessons.create_vehicle(ctx, VehicleCreate(
                     registration_number=reg, make_model=model, vehicle_type=vtype, dual_control=dual,
                     transmission=transmission, insurance_expires_on=today + timedelta(days=180 + 30 * i)))
+
+        _seed_fleet_records(db, branch.id, now, today)
 
         enrollment_of: dict[str, Enrollment] = {}
         for name, phone, email, gender, code, requires, prefers in LEARNERS:
@@ -365,6 +450,9 @@ def run() -> None:
         # --- skill ratings, practice tests, RTO tests --------------------------------------
         _seed_progress(db, branch.id, now, enrollment_of)
         _seed_tests(db, branch.id, today, enrollment_of, staff)
+
+        # --- fleet: fines, an instructor absence, waitlist for the full 07:00 block ---------
+        _seed_fleet_demo(db, branch.id, now, today, enrollment_of)
 
         # --- WhatsApp-style enquiries across the pipeline -------------------------------
         seed_enquiries = [

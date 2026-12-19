@@ -1,6 +1,8 @@
 """Tests for the money module: GST splits, govt fees, idempotent payments, refunds, test release, instructor pay, dashboard RBAC."""
 from __future__ import annotations
 
+from datetime import datetime
+
 from sqlalchemy import select, text
 
 from app.core.db import SessionLocal
@@ -153,9 +155,9 @@ def test_test_day_release_blocked_then_allowed_with_logged_owner_override(client
 
     with SessionLocal() as db:
         audit = db.scalar(
-            select(AuditLog).where(AuditLog.table_name == "test_release_overrides", AuditLog.row_id == ov_id)
+            select(AuditLog).where(AuditLog.entity_type == "test_release_overrides", AuditLog.entity_id == ov_id)
         )
-        assert audit is not None and audit.action == "insert"
+        assert audit is not None and audit.action == "create"
 
     # Now release succeeds
     r_rel = client.post(f"/api/v1/money/enrollments/{enr_id}/test-release", headers=office)
@@ -176,7 +178,7 @@ def test_instructor_pay_excludes_cancelled_lessons(client, world, clock):
     assert r_can.status_code == 200
 
     # Complete l1 after start
-    clock.set(at(TOMORROW, 10))
+    clock.set(datetime.fromisoformat(at(TOMORROW, 10)))
     r_comp = client.post(f"/api/v1/lessons/{l1['id']}/complete", headers=anita, json={})
     assert r_comp.status_code == 200
 

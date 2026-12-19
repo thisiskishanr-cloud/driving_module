@@ -62,6 +62,15 @@ services:
       api: { condition: service_healthy }
     restart: unless-stopped
 
+  fleet-jobs:
+    # Paper/service alerts before due dates, waitlist offer expiry. Idempotent: safe to loop every 5 min.
+    build: ./backend
+    command: ["python", "-m", "app.modules.fleet.jobs", "--every", "300"]
+    environment: *backend-env
+    depends_on:
+      api: { condition: service_healthy }
+    restart: unless-stopped
+
   web:
     build:
       context: ./frontend

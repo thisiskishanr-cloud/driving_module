@@ -16,6 +16,8 @@ module = Module(
         "lessons.complete": {Role.owner, Role.office, Role.instructor},
         # Reserve / release / close driving-test slots (called by the licence module's services).
         "lessons.reserve_test": {Role.owner, Role.office},
+        # Move a lesson to another vehicle/instructor, or close one interrupted by a breakdown.
+        "lessons.reassign": {Role.owner, Role.office},
         "lessons.resources.read": {Role.owner, Role.office, Role.instructor, Role.learner},
         "lessons.resources.write": {Role.owner},
     },

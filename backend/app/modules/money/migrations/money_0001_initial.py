@@ -11,7 +11,10 @@ from app.core.migration_helpers import base_columns, create_branch_index
 revision = "money_0001"
 down_revision = None
 branch_labels = ("money",)
-depends_on = ("lessons_0002",)
+# depends_on must be MINIMAL: list a revision only if no other listed revision already depends on it.
+# Listing an ancestor too (e.g. lessons_0002 next to licence_0001) makes Alembic remove the same head
+# twice (KeyError in update_to_step) or refuse upgrades with "overlaps".
+depends_on = ("enquiries_0001", "licence_0001")  # minimal: together they imply every table money references
 
 
 def upgrade() -> None:

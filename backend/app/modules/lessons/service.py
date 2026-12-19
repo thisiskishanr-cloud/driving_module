@@ -18,7 +18,12 @@ Driving-test slots are reserved through `reserve_test_slot` (used by the licence
 through the same planner and the same exclusion constraints, so the test vehicle, the accompanying
 instructor and the learner are blocked like any lesson. They can only be released or closed
 through `release_test_slot` / `close_test_slot`, never through the ordinary cancel/complete calls.
-Modules above lessons can refuse bookings synchronously through `policies.register_booking_guard`.
+Modules above lessons can refuse bookings synchronously through `policies.register_booking_guard`,
+and take vehicles/instructors out of planning through `policies.register_resource_block_provider`.
+
+Disruptions (used by the fleet module): `reassign_lesson` moves a scheduled lesson to another
+vehicle and/or instructor through the same planner and the same exclusion constraints;
+`interrupt_lesson` closes a lesson that was cut short (breakdown) without consuming it.
 """
 from __future__ import annotations
 
@@ -39,7 +44,14 @@ from app.modules.courses.models import Enrollment
 from app.modules.learners import service as learners
 from app.modules.learners.models import Learner
 from app.modules.lessons import policies, rules
-from app.modules.lessons.events import LessonBooked, LessonCancelled, LessonCompleted, LessonNoShow, lesson_fields
+from app.modules.lessons.events import (
+    LessonBooked,
+    LessonCancelled,
+    LessonCompleted,
+    LessonNoShow,
+    LessonReassigned,
+    lesson_fields,
+)
 from app.modules.lessons.models import ACTIVE_STATUSES, VEHICLE_FREE_LESSON_TYPES, Instructor, Lesson, Vehicle
 from app.modules.lessons.schemas import BookLessonIn, InstructorCreate, InstructorUpdate, VehicleCreate, VehicleUpdate
 
@@ -132,22 +144,28 @@ class DaySnapshot:
     busy_instructor: dict[uuid.UUID, list[rules.Busy]] = field(default_factory=lambda: defaultdict(list))
     busy_vehicle: dict[uuid.UUID, list[rules.Busy]] = field(default_factory=lambda: defaultdict(list))
     busy_learner: dict[uuid.UUID, list[rules.Busy]] = field(default_factory=lambda: defaultdict(list))
+    # Vehicles / instructors taken out of planning by other modules (policies.resource_blocks).
+    blocks: policies.ResourceBlocks = field(default_factory=policies.ResourceBlocks)
 
 
-def load_day(ctx: Context, branch_id: uuid.UUID, day: date) -> DaySnapshot:
+def load_day(ctx: Context, branch_id: uuid.UUID, day: date, *,
+             exclude_lesson_id: uuid.UUID | None = None) -> DaySnapshot:
+    """`exclude_lesson_id` leaves one lesson out of the busy windows (re-planning that lesson)."""
     lo, hi = ist_day_bounds(day)
     pad = rules.PICKUP_BUFFER
     instructors = ctx.db.scalars(select(Instructor).where(Instructor.branch_id == branch_id)
                                  .order_by(Instructor.full_name)).all()
     vehicles = ctx.db.scalars(select(Vehicle).where(Vehicle.branch_id == branch_id)
                               .order_by(Vehicle.registration_number)).all()
-    snap = DaySnapshot(day, list(instructors), list(vehicles))
+    snap = DaySnapshot(day, list(instructors), list(vehicles), blocks=policies.resource_blocks(ctx, branch_id, day))
     rows = ctx.db.execute(
         select(Lesson.id, Lesson.instructor_id, Lesson.vehicle_id, Lesson.learner_id, Lesson.block_start,
                Lesson.block_end)
         .where(Lesson.branch_id == branch_id, Lesson.status.in_(ACTIVE_STATUSES),
                Lesson.block_end > lo - pad, Lesson.block_start < hi + pad)).all()
     for r in rows:
+        if r.id == exclude_lesson_id:
+            continue
         b = rules.Busy(r.id, r.block_start, r.block_end)
         snap.busy_instructor[r.instructor_id].append(b)
         if r.vehicle_id is not None:
@@ -194,6 +212,9 @@ def plan_slot(snap: DaySnapshot, *, enrollment: Enrollment, starts_at: datetime,
             return v
         if b := rules.find_overlap(snap.busy_instructor[i.id], w):
             return _conflict("SLOT_CONFLICT_INSTRUCTOR", i.full_name, b)
+        for blk in snap.blocks.instructors.get(i.id, ()):
+            if blk.starts_at < w.block_end and w.block_start < blk.ends_at:
+                return blk.violation
         return None
 
     if instructor_id is not None:
@@ -224,6 +245,8 @@ def plan_slot(snap: DaySnapshot, *, enrollment: Enrollment, starts_at: datetime,
 
     def vehicle_violation(v_: Vehicle) -> rules.Violation | None:
         if v := rules.check_vehicle(v_, vehicle_type=course.vehicle_type, w=w):
+            return v
+        if v := snap.blocks.vehicles.get(v_.id):
             return v
         if b := rules.find_overlap(snap.busy_vehicle[v_.id], w):
             return _conflict("SLOT_CONFLICT_VEHICLE", v_.registration_number, b)
@@ -272,6 +295,11 @@ def _check_caps(ctx: Context, enrollment: Enrollment, starts_at: datetime) -> ru
                                {"cap": "max_lessons_per_day", "limit": course.max_lessons_per_day,
                                 "current": same_day})
     return None
+
+
+def booking_cap_violation(ctx: Context, enrollment: Enrollment, starts_at: datetime) -> rules.Violation | None:
+    """The per-course booking caps, as book_lesson applies them (used for waitlist eligibility)."""
+    return _check_caps(ctx, enrollment, starts_at)
 
 
 # =========================================================================================
@@ -547,3 +575,92 @@ def availability(ctx: Context, enrollment_id: uuid.UUID, day: date, pickup: bool
         t += timedelta(minutes=rules.SLOT_STEP_MINUTES)
     return slots, None if slots else "NO_SLOTS", enrollment
 
+
+
+# =========================================================================================
+# Disruptions: reassignment and interruption (used by the fleet module)
+# =========================================================================================
+def plan_reassignment(ctx: Context, lesson: Lesson, *, instructor_id: uuid.UUID | None,
+                      vehicle_id: uuid.UUID | None, snap: DaySnapshot | None = None) -> Plan:
+    """Plan `lesson` again with the given resources (None = keep the current one).
+
+    The lesson's own busy window is left out, so it does not conflict with itself; every other
+    rule (shift, licence, papers, women-instructor requirement, overlaps) applies as for a booking."""
+    snap = snap or load_day(ctx, lesson.branch_id, ist_date(lesson.starts_at), exclude_lesson_id=lesson.id)
+    enrollment = lesson.enrollment
+    return plan_slot(snap, enrollment=enrollment, starts_at=lesson.starts_at, pickup=lesson.pickup,
+                     instructor_id=instructor_id or lesson.instructor_id,
+                     vehicle_id=(vehicle_id or lesson.vehicle_id) if lesson.vehicle_id else None,
+                     minutes=lesson.duration_minutes,
+                     needs_vehicle=lesson.lesson_type not in VEHICLE_FREE_LESSON_TYPES)
+
+
+def reassign_lesson(ctx: Context, lesson_id: uuid.UUID, *, instructor_id: uuid.UUID | None = None,
+                    vehicle_id: uuid.UUID | None = None, reason: str) -> Lesson:
+    """Move a future scheduled lesson (or test slot) to another vehicle and/or instructor.
+
+    Same lock order (enrollment -> lesson), same planner, and the UPDATE runs in a SAVEPOINT so the
+    exclusion constraints decide a race exactly as they do for a new booking."""
+    ctx.require("lessons.reassign")
+    if instructor_id is None and vehicle_id is None:
+        raise RuleViolation("VALIDATION_ERROR", "Give a new vehicle and/or a new instructor.")
+    probe = get_lesson(ctx, lesson_id)
+    ctx.db.scalar(select(Enrollment).where(Enrollment.id == probe.enrollment_id)
+                  .with_for_update(of=Enrollment).execution_options(populate_existing=True))
+    lesson = get_lesson(ctx, lesson_id, for_update=True)
+    if lesson.status != "scheduled":
+        raise RuleViolation("INVALID_STATE_TRANSITION", f"Lesson is already {lesson.status}.",
+                            details={"status": lesson.status})
+    if lesson.starts_at <= ctx.now:
+        raise RuleViolation("LESSON_ALREADY_STARTED", "Only lessons that have not started can be reassigned.")
+    if vehicle_id is not None and lesson.vehicle_id is None:
+        raise RuleViolation("VEHICLE_NOT_ALLOWED_FOR_LESSON_TYPE", "This lesson type uses no vehicle.")
+    old_instructor, old_vehicle = lesson.instructor_id, lesson.vehicle_id
+    plan = plan_reassignment(ctx, lesson, instructor_id=instructor_id, vehicle_id=vehicle_id)
+    if plan.instructor.id == old_instructor and (plan.vehicle.id if plan.vehicle else None) == old_vehicle:
+        raise RuleViolation("NOTHING_TO_CHANGE", "The lesson already uses these resources.")
+    try:
+        with ctx.db.begin_nested():
+            lesson.instructor_id = plan.instructor.id
+            lesson.instructor_gender = plan.instructor.gender
+            lesson.vehicle_id = plan.vehicle.id if plan.vehicle else None
+            lesson.flags = [*lesson.flags, "REASSIGNED"] if "REASSIGNED" not in lesson.flags else lesson.flags
+            ctx.db.flush()
+    except IntegrityError as exc:
+        raise translate_integrity_error(exc) from None
+    ctx.db.refresh(lesson)
+    ctx.emit(LessonReassigned(**lesson_fields(lesson), previous_instructor_id=old_instructor,
+                              previous_vehicle_id=old_vehicle, reason=reason))
+    return lesson
+
+
+def interrupt_lesson(ctx: Context, lesson_id: uuid.UUID, *, at: datetime, reason: str) -> tuple[Lesson, int]:
+    """Close a lesson cut short at `at` (e.g. vehicle breakdown). Returns (lesson, minutes_remaining).
+
+    The lesson is NOT consumed: a package lesson goes back to the learner's balance and a paid extra
+    is marked refunded. The lesson leaves the active set, so its resources are free again."""
+    ctx.require("lessons.reassign")
+    probe = get_lesson(ctx, lesson_id)
+    enrollment = ctx.db.scalar(select(Enrollment).where(Enrollment.id == probe.enrollment_id)
+                               .with_for_update(of=Enrollment).execution_options(populate_existing=True))
+    lesson = get_lesson(ctx, lesson_id, for_update=True)
+    if lesson.status != "scheduled":
+        raise RuleViolation("INVALID_STATE_TRANSITION", f"Lesson is already {lesson.status}.",
+                            details={"status": lesson.status})
+    at = to_utc(at)
+    if not (lesson.starts_at <= at < lesson.ends_at):
+        raise RuleViolation("LESSON_NOT_IN_PROGRESS", "The lesson was not in progress at that time.",
+                            details={"starts_at": lesson.starts_at.isoformat(), "ends_at": lesson.ends_at.isoformat(),
+                                     "at": at.isoformat()})
+    remaining = int((lesson.ends_at - at).total_seconds() // 60)
+    if lesson.covered_by_package:
+        courses.release(enrollment, consumed=False, ctx=ctx)
+    lesson.status = "cancelled"
+    lesson.cancelled_at = at
+    lesson.cancellation_reason = reason
+    lesson.refunded = True
+    lesson.consumed = False
+    lesson.flags = [*lesson.flags, "INTERRUPTED"]
+    ctx.db.flush()
+    ctx.emit(LessonCancelled(**lesson_fields(lesson), refunded=True, reason=reason))
+    return lesson, remaining

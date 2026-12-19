@@ -11,7 +11,7 @@ from app.core.migration_helpers import base_columns, create_branch_index
 revision = "progress_0001"
 down_revision = None
 branch_labels = ("progress",)
-depends_on = ("core_0001", "learners_0001", "lessons_0002")
+depends_on = ("lessons_0002",)  # minimal: implies lessons_0001, courses, learners, core
 
 SKILLS = ("clutch", "brake", "steering", "hill_start", "parking", "road_awareness")
 

@@ -11,7 +11,7 @@ from app.core.migration_helpers import base_columns, create_branch_index
 revision = "lessons_0001"
 down_revision = None
 branch_labels = ("lessons",)
-depends_on = ("core_0001", "learners_0001", "courses_0001")
+depends_on = ("courses_0001",)  # minimal: implies learners_0001 and core_0001
 
 ACTIVE = "status IN ('scheduled','completed','no_show') AND deleted_at IS NULL"
 IST = "Asia/Kolkata"

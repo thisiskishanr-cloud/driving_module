@@ -16,6 +16,7 @@ from pathlib import Path
 
 from alembic import command
 from alembic.config import Config
+from alembic.script import ScriptDirectory
 
 from app.core import registry
 
@@ -33,8 +34,44 @@ def alembic_config() -> Config:
     return cfg
 
 
+def redundant_version_rows(cfg: Config, rows: set[str]) -> set[str]:
+    """Version rows that are (dependency) ancestors of another row.
+
+    Every module owns an Alembic branch, linked by `depends_on`. If alembic_version holds a revision
+    together with one of its ancestors (after a manual stamp, a `<module>@head` upgrade, or a module
+    whose `depends_on` was later corrected), Alembic refuses every upgrade with "Requested revision X
+    overlaps with other requested revisions Y". An ancestor of an applied revision is applied by
+    definition, so such rows carry no information and can be dropped.
+    """
+    revmap = ScriptDirectory.from_config(cfg).revision_map
+    redundant = set()
+    for row in rows:
+        ancestors = {r.revision for r in revmap._get_ancestor_nodes(
+            revmap.get_revisions(row), include_dependencies=True)} - {row}
+        redundant |= ancestors & rows
+    return redundant
+
+
+def normalise_version_table(cfg: Config) -> set[str]:
+    from sqlalchemy import inspect, text
+
+    from app.core.db import engine
+    with engine.begin() as conn:
+        if not inspect(conn).has_table("alembic_version"):
+            return set()
+        rows = set(conn.execute(text("SELECT version_num FROM alembic_version")).scalars())
+        drop = redundant_version_rows(cfg, rows)
+        for rev in sorted(drop):
+            conn.execute(text("DELETE FROM alembic_version WHERE version_num = :r"), {"r": rev})
+    if drop:
+        logging.getLogger("firstgear.migrate").warning("dropped redundant alembic_version rows: %s", sorted(drop))
+    return drop
+
+
 def migrate() -> None:
-    command.upgrade(alembic_config(), "heads")
+    cfg = alembic_config()
+    normalise_version_table(cfg)
+    command.upgrade(cfg, "heads")
 
 
 def makemigration(module_name: str, message: str) -> None:

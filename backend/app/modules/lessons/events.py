@@ -46,6 +46,14 @@ class LessonNoShow(_LessonEvent):
     lessons_remaining: int | None
 
 
+class LessonReassigned(_LessonEvent):
+    """The lesson keeps its time; its vehicle and/or instructor changed (breakdown, absence)."""
+    event_type: ClassVar[str] = "lessons.LessonReassigned"
+    previous_instructor_id: uuid.UUID
+    previous_vehicle_id: uuid.UUID | None
+    reason: str
+
+
 def lesson_fields(lesson) -> dict:
     return dict(aggregate_id=lesson.id, learner_id=lesson.learner_id, enrollment_id=lesson.enrollment_id,
                 instructor_id=lesson.instructor_id, instructor_name=lesson.instructor.full_name,

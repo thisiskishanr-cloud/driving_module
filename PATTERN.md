@@ -121,7 +121,14 @@ from app.core.migration_helpers import base_columns, create_branch_index
 revision = "payments_0001"
 down_revision = None                       # first revision of this module's branch
 branch_labels = ("payments",)              # == module name
-depends_on = ("core_0001", "learners_0001", "lessons_0001")   # every table you FK into
+depends_on = ("lessons_0001",)             # MINIMAL set of revisions you need (see below)
+
+# depends_on must be minimal: list only revisions that are not already ancestors
+# of another listed one (lessons_0001 -> courses_0001 -> learners_0001 -> core_0001,
+# so lessons_0001 alone covers all of them). A redundant entry makes Alembic fail
+# with KeyError on a fresh DB or "overlaps with other requested revisions" when
+# upgrading an existing one. tests/test_migrations.py enforces this, and
+# `python -m app.manage migrate` repairs version tables stamped by older graphs.
 
 
 def upgrade() -> None:
@@ -336,6 +343,23 @@ register_booking_guard("licence.learner_licence_required", learner_licence_guard
 ```
 
 The guard raises a `DomainError` to refuse. `lessons` never imports the guarding module.
+
+### 6c. Taking a vehicle or instructor out of planning (resource block providers)
+
+A guard refuses a *request*. When a module knows a *resource* is unusable (papers expired, broken
+down, instructor away), register a block provider instead (see `fleet/module.py`):
+
+```python
+from app.modules.lessons.policies import register_resource_block_provider
+register_resource_block_provider("fleet.vehicle_and_instructor_availability", block_provider)
+# block_provider(ctx, branch_id, ist_day) -> policies.ResourceBlocks(vehicles={id: Violation},
+#                                                                    instructors={id: [InstructorBlock]})
+```
+
+The scheduling engine reads the providers while loading a day snapshot, so booking, the availability
+search, test slots and reassignment all skip blocked resources, and an explicit request for one fails
+with the provider's error code. Back it with a DB constraint or trigger where you can (fleet adds a
+trigger on `lessons`); the lesson exclusion constraints stay the guarantee against double booking.
 
 ## 7. `api.py`
 

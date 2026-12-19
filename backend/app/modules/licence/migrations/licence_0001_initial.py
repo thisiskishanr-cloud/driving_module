@@ -11,7 +11,7 @@ from app.core.migration_helpers import base_columns, create_branch_index
 revision = "licence_0001"
 down_revision = None
 branch_labels = ("licence",)
-depends_on = ("core_0001", "learners_0001", "courses_0001", "lessons_0002", "progress_0001")
+depends_on = ("progress_0001",)  # minimal: implies lessons_0002 and everything below it
 
 # A test attempt's date must lie inside its case's LL window, whatever wrote the row.
 WINDOW_GUARD = """
