@@ -427,33 +427,69 @@ function PracticeTest({ onFinished }: { onFinished: () => void }) {
 }
 
 // =========================================================================================
-// Instructor: rate own completed lessons
+// Instructor: individual learner progress reports & rate own completed lessons
 // =========================================================================================
 function InstructorRatings() {
+  const params = useSearchParams();
+  const [learners, setLearners] = useState<Learner[]>([]);
+  const [learnerId, setLearnerId] = useState(params.get("learner") ?? "");
   const [lessons, setLessons] = useState<RateableLesson[]>([]);
+  const [learnerRatings, setLearnerRatings] = useState<SkillRating[]>([]);
   const [selected, setSelected] = useState<RateableLesson | null>(null);
   const [scores, setScores] = useState<Partial<Record<Skill, number>>>({});
   const [comment, setComment] = useState("");
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
 
-  const load = useCallback(() => {
-    api<RateableLesson[]>("/progress/rateable-lessons").then(setLessons).catch(setError);
+  const loadBase = useCallback(async () => {
+    try {
+      const [learnersPage, rateable] = await Promise.all([
+        api<Page<Learner>>("/learners", { query: { limit: 200 } }),
+        api<RateableLesson[]>("/progress/rateable-lessons"),
+      ]);
+      setLearners(learnersPage.items);
+      setLessons(rateable);
+      setLearnerId((cur) => cur || rateable[0]?.learner_id || learnersPage.items[0]?.id || "");
+    } catch (e) {
+      setError(e);
+    }
   }, []);
+
+  const loadLearnerReports = useCallback(async (lid: string) => {
+    if (!lid) {
+      setLearnerRatings([]);
+      return;
+    }
+    try {
+      const rows = await api<SkillRating[]>("/progress/ratings", { query: { learner_id: lid } });
+      setLearnerRatings(rows);
+    } catch (e) {
+      setError(e);
+    }
+  }, []);
+
   useEffect(() => {
-    load();
-  }, [load]);
+    loadBase();
+  }, [loadBase]);
+
+  useEffect(() => {
+    if (learnerId) loadLearnerReports(learnerId);
+  }, [learnerId, loadLearnerReports]);
 
   async function save() {
     if (!selected) return;
     setBusy(true);
     setError(null);
     try {
-      await api("/progress/ratings", { method: "POST", body: { lesson_id: selected.lesson_id, ...scores, comment: comment || null } });
+      await api("/progress/ratings", {
+        method: "POST",
+        body: { lesson_id: selected.lesson_id, ...scores, comment: comment || null },
+      });
       setSelected(null);
       setScores({});
       setComment("");
-      load();
+      await loadBase();
+      if (learnerId) await loadLearnerReports(learnerId);
     } catch (e) {
       setError(e);
     } finally {
@@ -461,89 +497,224 @@ function InstructorRatings() {
     }
   }
 
+  const selectedLearner = learners.find((l) => l.id === learnerId) ?? null;
+  const learnerLessons = lessons.filter((l) => l.learner_id === learnerId);
+  const pendingForLearner = learnerLessons.filter((l) => !l.rated);
   const skills = selected ? SKILLS.filter((k) => !(selected.vehicle_type === "two_wheeler" && k === "clutch")) : [];
+
   return (
-    <div className="grid gap-5 lg:grid-cols-[1fr_380px]">
-      <div className="space-y-3">
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Instructor feedback</div>
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+            Instructor progress reports
+          </div>
           <h1 className="mt-1 text-[28px] font-semibold leading-tight tracking-tight text-ink sm:text-[32px]">
-            Rate my completed lessons
+            Learner progress &amp; lesson ratings
           </h1>
           <p className="mt-1 text-sm text-ink-muted">
-            You can rate only lessons you taught. Ratings are visible to the office, the owner, and the learner.
+            Select an individual learner to review your progress reports for them and add a new report for a completed lesson.
           </p>
         </div>
-        <ul className="divide-y divide-line rounded-[20px] bg-card text-sm shadow-soft">
-          {lessons.length === 0 && <li className="p-5 text-ink-muted">No completed lessons yet.</li>}
-          {lessons.map((l) => (
-            <li key={l.lesson_id} className="flex flex-wrap items-center gap-3 px-4 py-3">
-              <span className="w-44 whitespace-nowrap text-xs text-ink-muted">
-                {istDate(l.starts_at)} {istTime(l.starts_at)}
-              </span>
-              <span className="flex-1 font-semibold text-ink">{l.learner_name}</span>
-              <span className="rounded-full bg-cream px-2.5 py-0.5 text-[11px] font-medium text-ink-muted">
-                {LESSON_TYPE_LABEL[l.lesson_type]}
-              </span>
-              {l.rated ? (
-                <span className="rounded-full bg-mint px-2.5 py-0.5 text-xs font-semibold text-ink">Rated</span>
-              ) : (
+        <select
+          aria-label="Select learner"
+          value={learnerId}
+          onChange={(e) => {
+            setLearnerId(e.target.value);
+            setSelected(null);
+          }}
+          className="rounded-[12px] border border-line bg-card px-3.5 py-2 text-sm text-ink shadow-soft focus:border-primary focus:outline-none"
+        >
+          {learners.map((l) => (
+            <option key={l.id} value={l.id}>
+              {l.full_name}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <ErrorBox error={error} />
+
+      <div className="grid gap-5 lg:grid-cols-[1fr_390px]">
+        <div className="space-y-5">
+          {/* Individual learner progress reports */}
+          <section className="space-y-3 rounded-[20px] bg-card p-5 shadow-soft">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base font-semibold text-ink">
+                  {selectedLearner ? `${selectedLearner.full_name} — Progress reports` : "Progress reports"}
+                </h2>
+                <p className="text-xs text-ink-muted">
+                  Reports you submitted for this learner&apos;s completed lessons.
+                </p>
+              </div>
+              {pendingForLearner.length > 0 && (
                 <button
                   type="button"
-                  onClick={() => setSelected(l)}
-                  className="rounded-[12px] bg-primary px-3 py-1 text-xs font-semibold text-white hover:bg-primary-hover"
+                  onClick={() => setSelected(pendingForLearner[0])}
+                  className="rounded-[12px] bg-primary px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-primary-hover"
                 >
-                  Rate
+                  + Add progress report ({pendingForLearner.length} pending)
                 </button>
               )}
-            </li>
-          ))}
-        </ul>
-      </div>
-      {selected && (
-        <div className="space-y-3 rounded-[20px] bg-card p-5 text-sm shadow-soft self-start">
-          <div>
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Rate lesson</div>
-            <div className="mt-0.5 font-semibold text-ink">
-              {selected.learner_name} · {istDate(selected.starts_at)}
             </div>
-          </div>
-          {skills.map((k) => (
-            <div key={k} className="flex items-center justify-between">
-              <span className="text-ink">{SKILL_LABEL[k]}</span>
-              <div className="flex gap-1">
-                {[1, 2, 3, 4, 5].map((v) => (
-                  <button
-                    key={v}
-                    type="button"
-                    onClick={() => setScores((s) => ({ ...s, [k]: s[k] === v ? undefined : v }))}
-                    className={`h-8 w-8 rounded-[10px] text-xs font-semibold transition-colors ${
-                      scores[k] === v ? "bg-primary text-white" : "bg-cream text-ink hover:bg-cream-dark"
-                    }`}
-                  >
-                    {v}
-                  </button>
+
+            {pendingForLearner.length > 0 && (
+              <div className="rounded-[14px] border border-line bg-cream/60 p-3 space-y-2">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                  Completed lessons awaiting report
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {pendingForLearner.map((l) => (
+                    <button
+                      key={l.lesson_id}
+                      type="button"
+                      onClick={() => setSelected(l)}
+                      className={`rounded-[10px] px-3 py-1.5 text-xs font-medium transition-colors ${
+                        selected?.lesson_id === l.lesson_id
+                          ? "bg-primary text-white"
+                          : "bg-card text-ink border border-line hover:bg-cream-dark"
+                      }`}
+                    >
+                      {istDate(l.starts_at)} {istTime(l.starts_at)} · {LESSON_TYPE_LABEL[l.lesson_type]}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {learnerRatings.length === 0 ? (
+              <div className="rounded-[14px] border border-dashed border-line p-5 text-center text-xs text-ink-muted">
+                No progress reports submitted for this learner yet.
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {learnerRatings.map((r) => (
+                  <div key={r.id} className="rounded-[14px] border border-line bg-cream/40 p-3.5 text-sm space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold text-ink">
+                        {istDate(r.lesson_starts_at)} {istTime(r.lesson_starts_at)}
+                      </span>
+                      <span className="rounded-full bg-mint px-2.5 py-0.5 text-[11px] font-semibold text-ink">
+                        {r.vehicle_type.replace("_", "-")}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {SKILLS.map((k) => {
+                        const val = r[k];
+                        if (val == null) return null;
+                        return (
+                          <span
+                            key={k}
+                            className="rounded-full bg-card px-2.5 py-0.5 text-xs font-medium text-ink border border-line"
+                          >
+                            {SKILL_LABEL[k]}: <strong>{val}/5</strong>
+                          </span>
+                        );
+                      })}
+                    </div>
+                    {r.comment && <p className="text-xs text-ink-muted">{r.comment}</p>}
+                  </div>
                 ))}
               </div>
-            </div>
-          ))}
-          <textarea
-            placeholder="Comment for the learner (optional)"
-            value={comment}
-            onChange={(e) => setComment(e.target.value)}
-            className="w-full rounded-[12px] border border-line bg-cream/40 px-3 py-2 text-sm text-ink focus:border-primary focus:bg-card focus:outline-none"
-          />
-          <ErrorBox error={error} />
-          <button
-            type="button"
-            disabled={busy}
-            onClick={save}
-            className="w-full rounded-[12px] bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-50"
-          >
-            Save rating
-          </button>
+            )}
+          </section>
+
+          {/* All completed lessons taught by this instructor */}
+          <section className="space-y-2">
+            <h2 className="text-sm font-semibold text-ink">All my completed lessons</h2>
+            <ul className="divide-y divide-line rounded-[20px] bg-card text-sm shadow-soft">
+              {lessons.length === 0 && <li className="p-5 text-ink-muted">No completed lessons yet.</li>}
+              {lessons.map((l) => (
+                <li key={l.lesson_id} className="flex flex-wrap items-center gap-3 px-4 py-3">
+                  <span className="w-44 whitespace-nowrap text-xs text-ink-muted">
+                    {istDate(l.starts_at)} {istTime(l.starts_at)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setLearnerId(l.learner_id)}
+                    className="flex-1 text-left font-semibold text-ink hover:text-primary"
+                  >
+                    {l.learner_name}
+                  </button>
+                  <span className="rounded-full bg-cream px-2.5 py-0.5 text-[11px] font-medium text-ink-muted">
+                    {LESSON_TYPE_LABEL[l.lesson_type]}
+                  </span>
+                  {l.rated ? (
+                    <span className="rounded-full bg-mint px-2.5 py-0.5 text-xs font-semibold text-ink">Rated</span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLearnerId(l.learner_id);
+                        setSelected(l);
+                      }}
+                      className="rounded-[12px] bg-primary px-3 py-1 text-xs font-semibold text-white hover:bg-primary-hover"
+                    >
+                      Add report
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
         </div>
-      )}
+
+        {selected && (
+          <div className="space-y-3 rounded-[20px] bg-card p-5 text-sm shadow-soft self-start sticky top-4">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                  Add progress report
+                </div>
+                <div className="mt-0.5 font-semibold text-ink">
+                  {selected.learner_name} · {istDate(selected.starts_at)}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelected(null)}
+                className="text-xs text-ink-muted hover:text-ink"
+              >
+                Close
+              </button>
+            </div>
+            {skills.map((k) => (
+              <div key={k} className="flex items-center justify-between">
+                <span className="text-ink">{SKILL_LABEL[k]}</span>
+                <div className="flex gap-1">
+                  {[1, 2, 3, 4, 5].map((v) => (
+                    <button
+                      key={v}
+                      type="button"
+                      onClick={() => setScores((s) => ({ ...s, [k]: s[k] === v ? undefined : v }))}
+                      className={`h-8 w-8 rounded-[10px] text-xs font-semibold transition-colors ${
+                        scores[k] === v ? "bg-primary text-white" : "bg-cream text-ink hover:bg-cream-dark"
+                      }`}
+                    >
+                      {v}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+            <textarea
+              placeholder="Progress notes / feedback for the learner (optional)"
+              value={comment}
+              onChange={(e) => setComment(e.target.value)}
+              className="w-full rounded-[12px] border border-line bg-cream/40 px-3 py-2 text-sm text-ink focus:border-primary focus:bg-card focus:outline-none"
+            />
+            <button
+              type="button"
+              disabled={busy}
+              onClick={save}
+              className="w-full rounded-[12px] bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-50"
+            >
+              {busy ? "Saving…" : "Save progress report"}
+            </button>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

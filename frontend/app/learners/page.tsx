@@ -1,8 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { ErrorBox } from "@/components/ErrorBox";
 import { api } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import type { Enrollment, Learner, Page } from "@/lib/types";
 
 const AVATAR_BG = ["bg-mint", "bg-sky", "bg-lavender", "bg-butter", "bg-peach"];
@@ -14,6 +16,7 @@ function initials(name: string): string {
 }
 
 export default function LearnersPage() {
+  const { me } = useAuth();
   const [q, setQ] = useState("");
   const [learners, setLearners] = useState<Page<Learner> | null>(null);
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
@@ -128,6 +131,14 @@ export default function LearnersPage() {
                       </div>
                     ))
                   )}
+                  <div className="pt-1">
+                    <Link
+                      href={`/progress?learner=${l.id}`}
+                      className="inline-flex items-center rounded-[10px] border border-line bg-cream/60 px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-cream-dark"
+                    >
+                      {me?.role === "instructor" ? "Add / view progress report" : "View progress report"}
+                    </Link>
+                  </div>
                 </div>
               </article>
             );
