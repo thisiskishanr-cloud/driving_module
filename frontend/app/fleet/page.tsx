@@ -305,25 +305,23 @@ function VehiclePanel({ v, staff, onChanged, onClose }: { v: VehicleCard; staff:
         </button>
       </div>
 
-      {staff && (
-        <section className={`rounded-[16px] p-4 ${broken ? "bg-rose/60" : "bg-cream"}`}>
-          <div className={label}>{broken ? "Reported broken down" : "Breakdown"}</div>
-          {broken ? (
-            <>
-              <p className="mt-1 text-xs text-ink">
-                Since {istDate(v.profile!.unavailable_since!)} {istTime(v.profile!.unavailable_since!)} · {v.profile!.unavailable_reason}
-              </p>
-              <RestoreForm busy={busy} onSubmit={(note) => post("restore", { note }, () => setAffected(null))} />
-            </>
-          ) : (
-            <BreakdownForm
-              busy={busy}
-              disabled={!v.profile}
-              onSubmit={(reason) => post("breakdown", { reason }, loadAffected)}
-            />
-          )}
-        </section>
-      )}
+      <section className={`rounded-[16px] p-4 ${broken ? "bg-rose/60" : "bg-cream"}`}>
+        <div className={label}>{broken ? "Reported broken down" : "Report breakdown / issue"}</div>
+        {broken ? (
+          <>
+            <p className="mt-1 text-xs text-ink">
+              Since {istDate(v.profile!.unavailable_since!)} {istTime(v.profile!.unavailable_since!)} · {v.profile!.unavailable_reason}
+            </p>
+            {staff && <RestoreForm busy={busy} onSubmit={(note) => post("restore", { note }, () => setAffected(null))} />}
+          </>
+        ) : (
+          <BreakdownForm
+            busy={busy}
+            disabled={!v.profile}
+            onSubmit={(reason) => post("breakdown", { reason }, staff ? loadAffected : undefined)}
+          />
+        )}
+      </section>
 
       {staff && broken && affected && (
         <section className="space-y-2">

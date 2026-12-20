@@ -555,7 +555,7 @@ def reassign(ctx: Context, lesson_id: uuid.UUID, *, vehicle_id: uuid.UUID | None
 def report_breakdown(ctx: Context, vehicle_id: uuid.UUID, *, reason: str, at: datetime | None = None
                      ) -> VehicleFleetProfile:
     """Flag the vehicle unavailable and emit VehicleBrokeDown in the same transaction."""
-    ctx.require("fleet.manage")
+    ctx.require("fleet.breakdown")
     p = _require_profile(ctx, vehicle_id, for_update=True)
     at = to_utc(at) if at else ctx.now
     if at > ctx.now:
