@@ -96,8 +96,6 @@ progress.fg-progress::-moz-progress-bar {
    palette from these variables; staff screens never sit inside .ln-bg, so they keep theirs.
    Success / warning / error tints (mint, butter, rose) stay as they are. */
 .ln-bg {
-  --color-primary: #e8262f;
-  --color-primary-hover: #c81b23;
   --color-cream: #f3f3f5;
   --color-cream-dark: #e7e7ea;
   --color-ink: #121214;
