@@ -13,9 +13,9 @@ const PX_PER_MIN = 1.15;
 const HOURS = Array.from({ length: (CLOSE - OPEN) / 60 + 1 }, (_, i) => OPEN / 60 + i);
 
 const STATUS_STYLE: Record<Lesson["status"], string> = {
-  scheduled: "bg-mist text-ink border-line",
-  completed: "bg-card text-ink border-line",
-  no_show: "bg-rose/80 text-ink border-[#F5C2C7]",
+  scheduled: "bg-onyx text-white border-onyx",
+  completed: "bg-[#E8F3EC] text-ink border-[#BBE0C8]",
+  no_show: "bg-rose text-ink border-[#F5C2C7]",
   cancelled: "bg-cream-dark text-ink-muted border-line line-through",
 };
 
@@ -23,8 +23,8 @@ function blockDot(lesson: Lesson): string {
   if (lesson.status === "no_show") return "bg-racing";
   if (lesson.status === "completed") return "bg-emerald-600";
   if (lesson.status === "cancelled") return "bg-ink-muted/40";
-  if (lesson.is_extra || lesson.lesson_type !== "on_road") return "bg-amber-500";
-  return "bg-onyx";
+  if (lesson.is_extra || lesson.lesson_type !== "on_road") return "bg-amber-400";
+  return "bg-[#D9383E]";
 }
 
 const toMin = (hhmmss: string) => Number(hhmmss.slice(0, 2)) * 60 + Number(hhmmss.slice(3, 5));
@@ -361,7 +361,7 @@ function WaitlistStrip({ entries, learner, onChanged }: { entries: WaitlistEntry
 function Legend() {
   const items: { label: string; cls: string }[] = [
     { label: "Scheduled", cls: "bg-onyx border-transparent" },
-    { label: "Extra / Classroom", cls: "bg-amber-500 border-transparent" },
+    { label: "Extra / Classroom", cls: "bg-amber-400 border-transparent" },
     { label: "Completed", cls: "bg-emerald-600 border-transparent" },
     { label: "No-show", cls: "bg-racing border-transparent" },
     { label: "Cancelled", cls: "bg-cream-dark border-line" },
@@ -412,7 +412,7 @@ function LessonBlock({ lesson, active, onClick }: { lesson: Lesson; active: bool
           <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-full ${blockDot(lesson)}`} />
           <span className="truncate">{istTime(lesson.starts_at)} {lesson.learner.name}</span>
         </div>
-        <div className="truncate text-[11px] text-ink-muted">
+        <div className={`truncate text-[11px] ${lesson.status === "scheduled" ? "text-white/75" : "text-ink-muted"}`}>
           {lesson.vehicle?.registration_number ?? LESSON_TYPE_LABEL[lesson.lesson_type]}
           {lesson.vehicle && lesson.lesson_type !== "on_road" && ` · ${LESSON_TYPE_LABEL[lesson.lesson_type]}`}
           {lesson.pickup && " · pickup"}
