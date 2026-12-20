@@ -103,8 +103,15 @@ export default function EnquiriesPage() {
       if (uniqueLearners.length > 0) {
         const entries = await Promise.all(
           uniqueLearners.map(async (lid) => {
-            const docs = await api<LearnerDocument[]>(`/enquiries/learners/${lid}/documents`);
-            return [lid, docs] as const;
+            try {
+              const docs = await api<LearnerDocument[]>(`/enquiries/learners/${lid}/documents`);
+              return [lid, docs] as const;
+            } catch (err) {
+              if (err instanceof ApiError && err.code === "NOT_FOUND") {
+                return [lid, []] as const;
+              }
+              throw err;
+            }
           }),
         );
         setDocsByLearner(Object.fromEntries(entries));
