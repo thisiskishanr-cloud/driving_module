@@ -141,7 +141,7 @@ export default function TimetablePage() {
           </div>
           <button
             type="button"
-            className="rounded-[12px] bg-butter px-3.5 py-2 text-xs font-semibold text-ink transition-colors hover:bg-accent/30"
+            className="rounded-[12px] bg-butter px-3.5 py-2 text-xs font-semibold text-ink transition-all hover:brightness-95"
             onClick={() => setDay(istToday())}
           >
             Today

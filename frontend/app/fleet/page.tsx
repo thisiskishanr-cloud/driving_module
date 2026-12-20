@@ -119,7 +119,7 @@ export default function FleetPage() {
           {staff && (
             <button
               type="button"
-              className="rounded-[12px] bg-butter px-3.5 py-2 text-xs font-semibold text-ink hover:bg-accent/30"
+              className="rounded-[12px] bg-butter px-3.5 py-2 text-xs font-semibold text-ink hover:brightness-95"
               onClick={async () => {
                 try {
                   await api("/fleet/jobs/run", { method: "POST" });

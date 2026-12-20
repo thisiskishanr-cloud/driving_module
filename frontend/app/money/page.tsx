@@ -548,7 +548,7 @@ function TestReleaseCard({ bill, isOwner, onChanged }: { bill: EnrollmentBill; i
           <button
             type="submit"
             disabled={busy}
-            className="w-full rounded-[12px] bg-butter py-2 text-xs font-semibold text-ink hover:bg-accent/30"
+            className="w-full rounded-[12px] bg-butter py-2 text-xs font-semibold text-ink hover:brightness-95"
           >
             Log owner override
           </button>
