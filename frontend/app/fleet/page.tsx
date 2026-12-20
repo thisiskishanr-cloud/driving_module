@@ -727,6 +727,17 @@ function AbsencesView({ onChanged }: { onChanged: () => void }) {
     }
   }
 
+  async function removeAbsence(absenceId: string) {
+    setError(null);
+    try {
+      await api(`/fleet/absences/${absenceId}`, { method: "DELETE" });
+      await load();
+      onChanged();
+    } catch (err) {
+      setError(err);
+    }
+  }
+
   return (
     <div className="grid gap-5 lg:grid-cols-[360px_1fr]">
       <form onSubmit={submit} className="space-y-3 rounded-[20px] border border-line bg-card p-5">
@@ -756,11 +767,20 @@ function AbsencesView({ onChanged }: { onChanged: () => void }) {
         )}
         {absences.map((a) => (
           <div key={a.id} className="space-y-3 rounded-[20px] border border-line bg-card p-5">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <div className="text-sm font-semibold text-ink">{a.instructor_name}</div>
-              <div className="text-xs text-ink-muted">
-                {istDate(a.starts_at)} {istTime(a.starts_at)} – {istTime(a.ends_at)} · {a.reason}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="text-sm font-semibold text-ink">{a.instructor_name}</div>
+                <div className="text-xs text-ink-muted">
+                  {istDate(a.starts_at)} {istTime(a.starts_at)} – {istTime(a.ends_at)} · {a.reason}
+                </div>
               </div>
+              <button
+                type="button"
+                onClick={() => removeAbsence(a.id)}
+                className="rounded-[10px] border border-line bg-cream px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-rose"
+              >
+                Mark present / Delete
+              </button>
             </div>
             {(affected[a.id] ?? []).length === 0 ? (
               <p className="text-xs text-ink-muted">No lessons left to reassign.</p>

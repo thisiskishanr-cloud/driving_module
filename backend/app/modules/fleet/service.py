@@ -657,6 +657,32 @@ def list_absences(ctx: Context, *, upcoming_only: bool = True) -> list[Instructo
     return list(ctx.db.scalars(q.order_by(InstructorAbsence.starts_at)).all())
 
 
+def delete_absence(ctx: Context, absence_id: uuid.UUID) -> None:
+    """Cancel/delete an instructor absence when they return to work; unblocks scheduling & closes queue items."""
+    ctx.require("fleet.manage")
+    a = ctx.db.scalar(
+        select(InstructorAbsence)
+        .where(InstructorAbsence.id == absence_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if a is None:
+        raise NotFound("NOT_FOUND", "Absence not found.")
+    affected_ids = [ls.id for ls in _lessons_in_absence(ctx, a)]
+    a.deleted_at = ctx.now
+    if affected_ids:
+        for item in ctx.db.scalars(
+            select(OfficeQueueItem).where(
+                OfficeQueueItem.kind == "instructor_unavailable",
+                OfficeQueueItem.instructor_id == a.instructor_id,
+                OfficeQueueItem.lesson_id.in_(affected_ids),
+                OfficeQueueItem.status == "open",
+            )
+        ).all():
+            _close(ctx, item, "Instructor absence cancelled (marked present).")
+    ctx.db.flush()
+
+
 def handle_instructor_unavailable(ctx: Context, event_id: uuid.UUID, absence_id: uuid.UUID) -> dict:
     """Every affected lesson becomes an office-queue item; none is dropped or silently moved."""
     a = ctx.db.get(InstructorAbsence, absence_id)

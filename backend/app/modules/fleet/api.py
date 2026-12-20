@@ -151,6 +151,11 @@ def list_absences(ctx: Context = Depends(get_ctx)):
     return [_absence_out(ctx, a) for a in service.list_absences(ctx)]
 
 
+@router.delete("/absences/{absence_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_absence(absence_id: uuid.UUID, ctx: Context = Depends(get_ctx)):
+    service.delete_absence(ctx, absence_id)
+
+
 @router.get("/absences/{absence_id}/affected-lessons", response_model=list[AffectedLessonOut])
 def absence_affected(absence_id: uuid.UUID, ctx: Context = Depends(get_ctx)):
     return [_affected_out(ctx, ls, vehicles=False, instructors=True)
