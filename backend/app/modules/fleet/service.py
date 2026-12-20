@@ -298,7 +298,9 @@ def block_provider(ctx: Context, branch_id: uuid.UUID, day: date) -> policies.Re
     lo, hi = ist_day_bounds(day)
     pad = lesson_rules.PICKUP_BUFFER
     absences = ctx.db.scalars(select(InstructorAbsence).where(
-        InstructorAbsence.branch_id == branch_id, InstructorAbsence.starts_at < hi + pad,
+        InstructorAbsence.branch_id == branch_id,
+        InstructorAbsence.status == "approved",
+        InstructorAbsence.starts_at < hi + pad,
         InstructorAbsence.ends_at > lo - pad)).all()
     for a in absences:
         blocks.instructors.setdefault(a.instructor_id, []).append(policies.InstructorBlock(
@@ -553,7 +555,7 @@ def reassign(ctx: Context, lesson_id: uuid.UUID, *, vehicle_id: uuid.UUID | None
 def report_breakdown(ctx: Context, vehicle_id: uuid.UUID, *, reason: str, at: datetime | None = None
                      ) -> VehicleFleetProfile:
     """Flag the vehicle unavailable and emit VehicleBrokeDown in the same transaction."""
-    ctx.require("fleet.breakdown")
+    ctx.require("fleet.manage")
     p = _require_profile(ctx, vehicle_id, for_update=True)
     at = to_utc(at) if at else ctx.now
     if at > ctx.now:
@@ -620,12 +622,6 @@ def handle_breakdown(ctx: Context, event_id: uuid.UUID, vehicle_id: uuid.UUID, a
                       + (f"{len(free)} replacement vehicle(s) free." if free
                          else "No replacement vehicle is free: reschedule or cancel."),
                dedupe_key=f"breakdown:{event_id}:{lesson.id}")
-    if not upcoming:
-        _queue(ctx, kind="vehicle_breakdown", severity="warning", branch_id=vehicle.branch_id,
-               vehicle_id=vehicle_id,
-               title=f"{vehicle.registration_number} reported broken down",
-               detail=f"Reason: {reason}. Vehicle is blocked from scheduling until restored.",
-               dedupe_key=f"breakdown:{event_id}:vehicle")
     return {"interrupted_lesson_id": interrupted, "upcoming": len(upcoming)}
 
 
@@ -642,10 +638,62 @@ def report_absence(ctx: Context, instructor_id: uuid.UUID, *, starts_at: datetim
     if ends_at <= ctx.now:
         raise RuleViolation("VALIDATION_ERROR", "The absence is already over.")
     a = InstructorAbsence(branch_id=instr.branch_id, instructor_id=instr.id, starts_at=starts_at, ends_at=ends_at,
-                          reason=reason)
+                          reason=reason, status="approved")
     _save(ctx, a)
     ctx.emit(InstructorUnavailable(aggregate_id=a.id, instructor_id=instr.id, instructor_name=instr.full_name,
                                    starts_at=starts_at, ends_at=ends_at, reason=reason))
+    return a
+
+
+def request_leave(ctx: Context, *, starts_at: datetime, ends_at: datetime, reason: str) -> InstructorAbsence:
+    """Instructor applies for leave; stays pending (not blocking scheduling) until office approves."""
+    ctx.require("fleet.leave_request")
+    instr = ctx.db.scalar(select(Instructor).where(Instructor.user_id == ctx.principal.user_id))
+    if instr is None:
+        raise NotFound("NOT_FOUND", "Instructor profile not found for this account.")
+    starts_at, ends_at = to_utc(starts_at), to_utc(ends_at)
+    if ends_at <= starts_at:
+        raise RuleViolation("VALIDATION_ERROR", "The leave must end after it starts.")
+    if ends_at <= ctx.now:
+        raise RuleViolation("VALIDATION_ERROR", "The leave is already over.")
+    a = InstructorAbsence(branch_id=instr.branch_id, instructor_id=instr.id, starts_at=starts_at, ends_at=ends_at,
+                          reason=reason, status="pending")
+    _save(ctx, a)
+    return a
+
+
+def list_my_absences(ctx: Context) -> list[InstructorAbsence]:
+    ctx.require("fleet.leave_request")
+    instr = ctx.db.scalar(select(Instructor).where(Instructor.user_id == ctx.principal.user_id))
+    if instr is None:
+        return []
+    return list(ctx.db.scalars(
+        select(InstructorAbsence)
+        .where(InstructorAbsence.instructor_id == instr.id, InstructorAbsence.ends_at > ctx.now)
+        .order_by(InstructorAbsence.starts_at)
+    ).all())
+
+
+def approve_absence(ctx: Context, absence_id: uuid.UUID) -> InstructorAbsence:
+    ctx.require("fleet.manage")
+    a = _absence(ctx, absence_id)
+    if a.status != "pending":
+        raise RuleViolation("INVALID_STATE_TRANSITION", f"Leave request is already {a.status}.")
+    a.status = "approved"
+    ctx.db.flush()
+    instr = lessons.get_instructor(ctx, a.instructor_id)
+    ctx.emit(InstructorUnavailable(aggregate_id=a.id, instructor_id=instr.id, instructor_name=instr.full_name,
+                                   starts_at=a.starts_at, ends_at=a.ends_at, reason=a.reason))
+    return a
+
+
+def reject_absence(ctx: Context, absence_id: uuid.UUID) -> InstructorAbsence:
+    ctx.require("fleet.manage")
+    a = _absence(ctx, absence_id)
+    if a.status != "pending":
+        raise RuleViolation("INVALID_STATE_TRANSITION", f"Leave request is already {a.status}.")
+    a.status = "rejected"
+    ctx.db.flush()
     return a
 
 
@@ -655,32 +703,6 @@ def list_absences(ctx: Context, *, upcoming_only: bool = True) -> list[Instructo
     if upcoming_only:
         q = q.where(InstructorAbsence.ends_at > ctx.now)
     return list(ctx.db.scalars(q.order_by(InstructorAbsence.starts_at)).all())
-
-
-def delete_absence(ctx: Context, absence_id: uuid.UUID) -> None:
-    """Cancel/delete an instructor absence when they return to work; unblocks scheduling & closes queue items."""
-    ctx.require("fleet.manage")
-    a = ctx.db.scalar(
-        select(InstructorAbsence)
-        .where(InstructorAbsence.id == absence_id)
-        .with_for_update()
-        .execution_options(populate_existing=True)
-    )
-    if a is None:
-        raise NotFound("NOT_FOUND", "Absence not found.")
-    affected_ids = [ls.id for ls in _lessons_in_absence(ctx, a)]
-    a.deleted_at = ctx.now
-    if affected_ids:
-        for item in ctx.db.scalars(
-            select(OfficeQueueItem).where(
-                OfficeQueueItem.kind == "instructor_unavailable",
-                OfficeQueueItem.instructor_id == a.instructor_id,
-                OfficeQueueItem.lesson_id.in_(affected_ids),
-                OfficeQueueItem.status == "open",
-            )
-        ).all():
-            _close(ctx, item, "Instructor absence cancelled (marked present).")
-    ctx.db.flush()
 
 
 def handle_instructor_unavailable(ctx: Context, event_id: uuid.UUID, absence_id: uuid.UUID) -> dict:

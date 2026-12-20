@@ -1,21 +1,11 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ErrorBox } from "@/components/ErrorBox";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { humanDuration, istDate, istMinutes, istTime, istToday, shiftDate } from "@/lib/time";
-import {
-  LESSON_TYPE_LABEL,
-  type Instructor,
-  type Learner,
-  type LearnerReport,
-  type Lesson,
-  type Page,
-  type Readiness,
-  type WaitlistEntry,
-} from "@/lib/types";
+import { LESSON_TYPE_LABEL, type Absence, type Instructor, type Lesson, type WaitlistEntry } from "@/lib/types";
 
 const OPEN = 6 * 60;
 const CLOSE = 20 * 60;
@@ -55,6 +45,8 @@ export default function TimetablePage() {
   const [waitlist, setWaitlist] = useState<WaitlistEntry[]>([]);
   const [showCancelled, setShowCancelled] = useState(false);
   const [selected, setSelected] = useState<Lesson | null>(null);
+  const [leaveOpen, setLeaveOpen] = useState(false);
+  const [myLeaves, setMyLeaves] = useState<Absence[]>([]);
   const [error, setError] = useState<unknown>(null);
   const [loading, setLoading] = useState(true);
 
@@ -63,16 +55,18 @@ export default function TimetablePage() {
     setError(null);
     try {
       const canWaitlist = me?.role !== "instructor";
-      const [ins, les, wl] = await Promise.all([
+      const [ins, les, wl, lv] = await Promise.all([
         api<Instructor[]>("/instructors"),
         api<Lesson[]>("/lessons", { query: { from: day, to: day } }),
         canWaitlist
           ? api<WaitlistEntry[]>("/fleet/waitlist", { query: { day_from: day, day_to: day } })
           : Promise.resolve([] as WaitlistEntry[]),
+        me?.role === "instructor" ? api<Absence[]>("/fleet/absences/mine") : Promise.resolve([] as Absence[]),
       ]);
       setInstructors(ins);
       setLessons(les);
       setWaitlist(wl);
+      setMyLeaves(lv);
       setSelected((cur) => (cur ? les.find((l) => l.id === cur.id) ?? null : null));
     } catch (e) {
       setError(e);
@@ -183,6 +177,15 @@ export default function TimetablePage() {
             />
             Show cancelled
           </label>
+          {me?.role === "instructor" && (
+            <button
+              type="button"
+              onClick={() => setLeaveOpen((v) => !v)}
+              className="rounded-[12px] border border-line bg-card px-3.5 py-2 text-xs font-semibold text-ink transition-colors hover:bg-mist"
+            >
+              {leaveOpen ? "Close leave" : "Apply for leave"}
+            </button>
+          )}
           <button
             type="button"
             onClick={load}
@@ -194,6 +197,9 @@ export default function TimetablePage() {
       </div>
 
       <ErrorBox error={error} />
+      {me?.role === "instructor" && (leaveOpen || myLeaves.length > 0) && (
+        <InstructorLeaveStrip open={leaveOpen} leaves={myLeaves} onChanged={load} onClose={() => setLeaveOpen(false)} />
+      )}
       <Legend />
       <WaitlistStrip entries={waitlist} learner={me?.role === "learner"} onChanged={load} />
 
@@ -267,8 +273,6 @@ export default function TimetablePage() {
           </aside>
         )}
       </div>
-
-      {me?.role === "instructor" && <InstructorLearnerReportsSection lessons={lessons} />}
     </div>
   );
 }
@@ -581,138 +585,122 @@ function LessonPanel({ lesson, onChanged, onClose }: { lesson: Lesson; onChanged
           )}
         </div>
       )}
-      {role === "instructor" && (
-        <div className="border-t border-line pt-3">
-          <Link
-            href={`/progress?learner=${lesson.learner.id}`}
-            className="inline-flex w-full items-center justify-center rounded-[12px] border border-line bg-cream/60 px-3.5 py-2 text-xs font-semibold text-ink transition-colors hover:bg-cream-dark"
-          >
-            Add / view progress report
-          </Link>
-        </div>
-      )}
     </div>
   );
 }
 
-function InstructorLearnerReportsSection({ lessons }: { lessons: Lesson[] }) {
-  const [learners, setLearners] = useState<Learner[]>([]);
-  const [learnerId, setLearnerId] = useState("");
-  const [reports, setReports] = useState<LearnerReport[]>([]);
-  const [readiness, setReadiness] = useState<Readiness | null>(null);
+function InstructorLeaveStrip({
+  open,
+  leaves,
+  onChanged,
+  onClose,
+}: {
+  open: boolean;
+  leaves: Absence[];
+  onChanged: () => void;
+  onClose: () => void;
+}) {
+  const [leaveDay, setLeaveDay] = useState(shiftDate(istToday(), 1));
+  const [from, setFrom] = useState("06:00");
+  const [to, setTo] = useState("20:00");
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
 
-  useEffect(() => {
-    api<Page<Learner>>("/learners", { query: { limit: 200 } })
-      .then((p) => {
-        setLearners(p.items);
-        setLearnerId((cur) => cur || lessons[0]?.learner.id || p.items[0]?.id || "");
-      })
-      .catch(setError);
-  }, [lessons]);
-
-  useEffect(() => {
-    if (!learnerId) return;
-    Promise.allSettled([
-      api<LearnerReport[]>(`/progress/learners/${learnerId}/reports`),
-      api<Readiness>(`/progress/instructor/learners/${learnerId}/readiness`),
-    ]).then(([repRes, rdyRes]) => {
-      if (repRes.status === "fulfilled") setReports(repRes.value);
-      if (rdyRes.status === "fulfilled") setReadiness(rdyRes.value);
-    });
-  }, [learnerId]);
-
-  const selectedLearner = learners.find((l) => l.id === learnerId) ?? null;
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await api("/fleet/absences/request", {
+        method: "POST",
+        body: {
+          starts_at: `${leaveDay}T${from}:00+05:30`,
+          ends_at: `${leaveDay}T${to}:00+05:30`,
+          reason,
+        },
+      });
+      setReason("");
+      onClose();
+      onChanged();
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
-    <section className="space-y-4 rounded-[20px] bg-card p-5 shadow-soft">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-            Individual learner progress
-          </div>
-          <h2 className="mt-0.5 text-lg font-semibold text-ink">Learner Progress Reports</h2>
-          <p className="text-xs text-ink-muted">
-            Select an individual learner to view their readiness and add or edit a progress report.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <select
-            aria-label="Select learner for progress report"
-            value={learnerId}
-            onChange={(e) => setLearnerId(e.target.value)}
-            className="rounded-[12px] border border-line bg-cream/40 px-3 py-2 text-sm text-ink focus:border-primary focus:outline-none"
+    <section aria-label="Leave requests" className="space-y-3 rounded-[20px] border border-line bg-card p-4 text-sm">
+      {open && (
+        <form onSubmit={submit} className="grid gap-3 sm:grid-cols-[150px_110px_110px_1fr_auto]">
+          <input
+            aria-label="Leave date"
+            type="date"
+            min={istToday()}
+            value={leaveDay}
+            onChange={(e) => setLeaveDay(e.target.value)}
+            className="rounded-[12px] border border-line bg-cream/40 px-3 py-2 text-xs text-ink"
+            required
+          />
+          <input
+            aria-label="From time"
+            type="time"
+            value={from}
+            onChange={(e) => setFrom(e.target.value)}
+            className="rounded-[12px] border border-line bg-cream/40 px-3 py-2 text-xs text-ink"
+            required
+          />
+          <input
+            aria-label="To time"
+            type="time"
+            value={to}
+            onChange={(e) => setTo(e.target.value)}
+            className="rounded-[12px] border border-line bg-cream/40 px-3 py-2 text-xs text-ink"
+            required
+          />
+          <input
+            aria-label="Reason"
+            placeholder="Reason for leave (e.g. family function)"
+            minLength={3}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            className="rounded-[12px] border border-line bg-cream/40 px-3 py-2 text-xs text-ink"
+            required
+          />
+          <button
+            type="submit"
+            disabled={busy}
+            className="rounded-[12px] bg-primary px-4 py-2 text-xs font-semibold text-white hover:bg-primary-hover disabled:opacity-50"
           >
-            {learners.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.full_name}
-              </option>
-            ))}
-          </select>
-          {learnerId && (
-            <Link
-              href={`/progress?learner=${learnerId}`}
-              className="rounded-[12px] bg-primary px-4 py-2 text-xs font-semibold text-white hover:bg-primary-hover"
-            >
-              + Add / Manage Progress Report
-            </Link>
-          )}
-        </div>
-      </div>
-
+            {busy ? "Submitting…" : "Request leave"}
+          </button>
+        </form>
+      )}
       <ErrorBox error={error} />
-
-      {selectedLearner && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-line bg-cream/40 px-4 py-3 text-xs">
-          <div>
-            <span className="font-semibold text-ink">{selectedLearner.full_name}</span>{" "}
-            <span className="text-ink-muted">· {selectedLearner.phone}</span>
-          </div>
-          {readiness && (
-            <div className="flex items-center gap-2">
-              <span className="font-semibold text-ink">Readiness: {readiness.score}/100</span>
+      {leaves.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="font-medium text-ink-muted">Your leave requests:</span>
+          {leaves.map((lv) => (
+            <span
+              key={lv.id}
+              className="inline-flex items-center gap-2 rounded-[10px] border border-line bg-mist/70 px-3 py-1 text-ink"
+            >
+              <span>
+                {istDate(lv.starts_at)} {istTime(lv.starts_at)}–{istTime(lv.ends_at)} · {lv.reason}
+              </span>
               <span
-                className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                  readiness.ready_for_test ? "bg-mint text-ink" : "bg-butter text-ink"
+                className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                  lv.status === "pending"
+                    ? "bg-butter text-[#854D0E]"
+                    : lv.status === "rejected"
+                      ? "bg-rose text-[#991B1B]"
+                      : "bg-mint text-[#166534]"
                 }`}
               >
-                {readiness.ready_for_test ? "Ready for test" : "In progress"}
+                {lv.status === "pending" ? "Pending approval" : lv.status === "rejected" ? "Rejected" : "Approved"}
               </span>
-            </div>
-          )}
-        </div>
-      )}
-
-      {reports.length === 0 ? (
-        <div className="rounded-[14px] border border-dashed border-line p-4 text-center text-xs text-ink-muted">
-          No progress reports added for this learner yet.
-        </div>
-      ) : (
-        <div className="grid gap-3 sm:grid-cols-2">
-          {reports.slice(0, 4).map((r) => (
-            <div key={r.id} className="rounded-[14px] border border-line bg-cream/30 p-3.5 text-xs space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-semibold text-ink">
-                  {r.lesson_date ? r.lesson_date : istDate(r.created_at)}
-                </span>
-                <div className="flex items-center gap-1.5">
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                      r.report_status === "submitted" ? "bg-mint text-ink" : "bg-butter text-ink"
-                    }`}
-                  >
-                    {r.report_status === "submitted" ? "Submitted" : "Draft"}
-                  </span>
-                  {r.overall_rating != null && (
-                    <span className="rounded-full bg-sky px-2 py-0.5 text-[11px] font-semibold text-ink">
-                      {r.overall_rating}/5
-                    </span>
-                  )}
-                </div>
-              </div>
-              {r.learning_progress && <div className="text-ink-muted">Progress: {r.learning_progress}</div>}
-              {r.instructor_remarks && <div className="text-ink-muted line-clamp-2">{r.instructor_remarks}</div>}
-            </div>
+            </span>
           ))}
         </div>
       )}

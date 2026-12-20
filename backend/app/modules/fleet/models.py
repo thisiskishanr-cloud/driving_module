@@ -122,12 +122,14 @@ class InstructorAbsence(BaseModel):
     starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     reason: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(20), default="approved", server_default="approved")
     period = mapped_column(TSTZRANGE, Computed("tstzrange(starts_at, ends_at, '[)')", persisted=True))
 
     __table_args__ = (
         CheckConstraint("ends_at > starts_at", name="period_order"),
+        CheckConstraint("status IN ('pending', 'approved', 'rejected')", name="absence_status_valid"),
         ExcludeConstraint(("instructor_id", "="), ("period", "&&"), name="ex_instructor_absences_overlap",
-                          using="gist", where=text("deleted_at IS NULL")),
+                          using="gist", where=text("deleted_at IS NULL AND status <> 'rejected'")),
     )
 
 

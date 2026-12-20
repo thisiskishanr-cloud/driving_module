@@ -117,8 +117,6 @@ class FuelLogOut(OutSchema):
     km_per_litre: Decimal | None
     anomaly: bool
     anomaly_reason: str | None
-    queue_status: str | None = None
-    queue_resolution: str | None = None
 
 
 class CandidateOut(OutSchema):
@@ -151,6 +149,7 @@ class AbsenceOut(OutSchema):
     starts_at: UTCDateTime
     ends_at: UTCDateTime
     reason: str
+    status: str = "approved"
 
 
 class FineOut(OutSchema):
@@ -166,8 +165,6 @@ class FineOut(OutSchema):
     lesson_id: uuid.UUID | None
     instructor_name: str | None
     learner_name: str | None
-    queue_status: str | None = None
-    queue_resolution: str | None = None
 
 
 class QueueItemOut(OutSchema):

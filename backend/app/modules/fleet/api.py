@@ -136,7 +136,28 @@ def reassign(lesson_id: uuid.UUID, body: ReassignIn, ctx: Context = Depends(get_
 def _absence_out(ctx: Context, a) -> AbsenceOut:
     return AbsenceOut(id=a.id, instructor_id=a.instructor_id,
                       instructor_name=lessons.get_instructor(ctx, a.instructor_id).full_name,
-                      starts_at=a.starts_at, ends_at=a.ends_at, reason=a.reason)
+                      starts_at=a.starts_at, ends_at=a.ends_at, reason=a.reason, status=a.status)
+
+
+@router.post("/absences/request", response_model=AbsenceOut, status_code=status.HTTP_201_CREATED)
+def request_leave(body: AbsenceIn, ctx: Context = Depends(get_ctx)):
+    a = service.request_leave(ctx, starts_at=body.starts_at, ends_at=body.ends_at, reason=body.reason)
+    return _absence_out(ctx, a)
+
+
+@router.get("/absences/mine", response_model=list[AbsenceOut])
+def list_my_absences(ctx: Context = Depends(get_ctx)):
+    return [_absence_out(ctx, a) for a in service.list_my_absences(ctx)]
+
+
+@router.post("/absences/{absence_id}/approve", response_model=AbsenceOut)
+def approve_absence(absence_id: uuid.UUID, ctx: Context = Depends(get_ctx)):
+    return _absence_out(ctx, service.approve_absence(ctx, absence_id))
+
+
+@router.post("/absences/{absence_id}/reject", response_model=AbsenceOut)
+def reject_absence(absence_id: uuid.UUID, ctx: Context = Depends(get_ctx)):
+    return _absence_out(ctx, service.reject_absence(ctx, absence_id))
 
 
 @router.post("/instructors/{instructor_id}/absences", response_model=AbsenceOut, status_code=status.HTTP_201_CREATED)
@@ -149,11 +170,6 @@ def report_absence(instructor_id: uuid.UUID, body: AbsenceIn, ctx: Context = Dep
 @router.get("/absences", response_model=list[AbsenceOut])
 def list_absences(ctx: Context = Depends(get_ctx)):
     return [_absence_out(ctx, a) for a in service.list_absences(ctx)]
-
-
-@router.delete("/absences/{absence_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_absence(absence_id: uuid.UUID, ctx: Context = Depends(get_ctx)):
-    service.delete_absence(ctx, absence_id)
 
 
 @router.get("/absences/{absence_id}/affected-lessons", response_model=list[AffectedLessonOut])

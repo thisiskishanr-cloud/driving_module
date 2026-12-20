@@ -56,6 +56,7 @@ export default function FleetPage() {
   const [tab, setTab] = useState<Tab>("vehicles");
   const [vehicles, setVehicles] = useState<VehicleCard[]>([]);
   const [queue, setQueue] = useState<QueueItem[]>([]);
+  const [pendingLeaves, setPendingLeaves] = useState(0);
   const [error, setError] = useState<unknown>(null);
   const [loading, setLoading] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -64,12 +65,14 @@ export default function FleetPage() {
     setLoading(true);
     setError(null);
     try {
-      const [v, q] = await Promise.all([
+      const [v, q, a] = await Promise.all([
         api<VehicleCard[]>("/fleet/vehicles"),
         staff ? api<QueueItem[]>("/fleet/queue") : Promise.resolve([] as QueueItem[]),
+        staff ? api<Absence[]>("/fleet/absences") : Promise.resolve([] as Absence[]),
       ]);
       setVehicles(v);
       setQueue(q);
+      setPendingLeaves(a.filter((x) => x.status === "pending").length);
     } catch (e) {
       setError(e);
     } finally {
@@ -94,7 +97,7 @@ export default function FleetPage() {
     ...(staff
       ? [
           { id: "queue" as Tab, label: "Office queue", badge: queue.length },
-          { id: "absences" as Tab, label: "Instructor absences" },
+          { id: "absences" as Tab, label: "Instructor absences", badge: pendingLeaves },
           { id: "fines" as Tab, label: "Fines" },
         ]
       : []),
@@ -302,27 +305,25 @@ function VehiclePanel({ v, staff, onChanged, onClose }: { v: VehicleCard; staff:
         </button>
       </div>
 
-      <section className={`rounded-[16px] p-4 ${broken ? "bg-rose/60" : "bg-cream"}`}>
-        <div className={label}>{broken ? "Reported broken down" : "Report breakdown to office"}</div>
-        {broken ? (
-          <>
-            <p className="mt-1 text-xs text-ink">
-              Since {istDate(v.profile!.unavailable_since!)} {istTime(v.profile!.unavailable_since!)} · {v.profile!.unavailable_reason}
-            </p>
-            {staff ? (
+      {staff && (
+        <section className={`rounded-[16px] p-4 ${broken ? "bg-rose/60" : "bg-cream"}`}>
+          <div className={label}>{broken ? "Reported broken down" : "Breakdown"}</div>
+          {broken ? (
+            <>
+              <p className="mt-1 text-xs text-ink">
+                Since {istDate(v.profile!.unavailable_since!)} {istTime(v.profile!.unavailable_since!)} · {v.profile!.unavailable_reason}
+              </p>
               <RestoreForm busy={busy} onSubmit={(note) => post("restore", { note }, () => setAffected(null))} />
-            ) : (
-              <p className="mt-1 text-[11px] text-ink-muted">Reported to the office — awaiting repair.</p>
-            )}
-          </>
-        ) : (
-          <BreakdownForm
-            busy={busy}
-            disabled={!v.profile}
-            onSubmit={(reason) => post("breakdown", { reason }, staff ? loadAffected : undefined)}
-          />
-        )}
-      </section>
+            </>
+          ) : (
+            <BreakdownForm
+              busy={busy}
+              disabled={!v.profile}
+              onSubmit={(reason) => post("breakdown", { reason }, loadAffected)}
+            />
+          )}
+        </section>
+      )}
 
       {staff && broken && affected && (
         <section className="space-y-2">
@@ -701,7 +702,13 @@ function AbsencesView({ onChanged }: { onChanged: () => void }) {
       setInstructors(i);
       setAbsences(a);
       setF((cur) => ({ ...cur, instructor_id: cur.instructor_id || i[0]?.id || "" }));
-      const lists = await Promise.all(a.map((x) => api<AffectedLesson[]>(`/fleet/absences/${x.id}/affected-lessons`)));
+      const lists = await Promise.all(
+        a.map((x) =>
+          x.status === "approved"
+            ? api<AffectedLesson[]>(`/fleet/absences/${x.id}/affected-lessons`)
+            : Promise.resolve([] as AffectedLesson[]),
+        ),
+      );
       setAffected(Object.fromEntries(a.map((x, k) => [x.id, lists[k]])));
     } catch (e) {
       setError(e);
@@ -710,6 +717,17 @@ function AbsencesView({ onChanged }: { onChanged: () => void }) {
   useEffect(() => {
     load();
   }, [load]);
+
+  async function decide(id: string, action: "approve" | "reject") {
+    setError(null);
+    try {
+      await api(`/fleet/absences/${id}/${action}`, { method: "POST" });
+      await load();
+      onChanged();
+    } catch (err) {
+      setError(err);
+    }
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -720,17 +738,6 @@ function AbsencesView({ onChanged }: { onChanged: () => void }) {
         body: { starts_at: `${f.day}T${f.from}:00+05:30`, ends_at: `${f.day}T${f.to}:00+05:30`, reason: f.reason },
       });
       setF({ ...f, reason: "" });
-      await load();
-      onChanged();
-    } catch (err) {
-      setError(err);
-    }
-  }
-
-  async function removeAbsence(absenceId: string) {
-    setError(null);
-    try {
-      await api(`/fleet/absences/${absenceId}`, { method: "DELETE" });
       await load();
       onChanged();
     } catch (err) {
@@ -768,21 +775,47 @@ function AbsencesView({ onChanged }: { onChanged: () => void }) {
         {absences.map((a) => (
           <div key={a.id} className="space-y-3 rounded-[20px] border border-line bg-card p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <div className="text-sm font-semibold text-ink">{a.instructor_name}</div>
-                <div className="text-xs text-ink-muted">
-                  {istDate(a.starts_at)} {istTime(a.starts_at)} – {istTime(a.ends_at)} · {a.reason}
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-semibold text-ink">{a.instructor_name}</span>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                    a.status === "pending"
+                      ? "bg-butter text-[#854D0E]"
+                      : a.status === "rejected"
+                        ? "bg-rose text-[#991B1B]"
+                        : "bg-mint text-[#166534]"
+                  }`}
+                >
+                  {a.status === "pending" ? "Pending approval" : a.status === "rejected" ? "Rejected" : "Approved"}
+                </span>
+              </div>
+              <div className="text-xs text-ink-muted">
+                {istDate(a.starts_at)} {istTime(a.starts_at)} – {istTime(a.ends_at)} · {a.reason}
+              </div>
+            </div>
+            {a.status === "pending" ? (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-line bg-mist/60 px-3.5 py-2.5">
+                <span className="text-xs text-ink-muted">
+                  Not yet active in scheduling. Approving blocks bookings and flags affected lessons.
+                </span>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => decide(a.id, "approve")}
+                    className="rounded-[10px] bg-primary px-3 py-1.5 text-xs font-semibold text-white hover:bg-primary-hover"
+                  >
+                    Approve leave
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => decide(a.id, "reject")}
+                    className="rounded-[10px] border border-line bg-card px-3 py-1.5 text-xs font-medium text-ink hover:bg-cream"
+                  >
+                    Reject
+                  </button>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => removeAbsence(a.id)}
-                className="rounded-[10px] border border-line bg-cream px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-rose"
-              >
-                Mark present / Delete
-              </button>
-            </div>
-            {(affected[a.id] ?? []).length === 0 ? (
+            ) : a.status === "rejected" ? null : (affected[a.id] ?? []).length === 0 ? (
               <p className="text-xs text-ink-muted">No lessons left to reassign.</p>
             ) : (
               affected[a.id].map((l) => (

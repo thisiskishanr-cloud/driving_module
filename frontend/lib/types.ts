@@ -325,7 +325,6 @@ export interface ProgressSummary {
   ratings: SkillRating[];
   attempts: AttemptSummary[];
   readiness: Readiness;
-  reports?: LearnerReport[];
 }
 
 export interface AttemptQuestion {
@@ -562,8 +561,6 @@ export interface FuelLog {
   km_per_litre: string | null;
   anomaly: boolean;
   anomaly_reason: string | null;
-  queue_status?: string | null;
-  queue_resolution?: string | null;
 }
 
 export interface Candidate {
@@ -596,6 +593,7 @@ export interface Absence {
   starts_at: string;
   ends_at: string;
   reason: string;
+  status: "pending" | "approved" | "rejected";
 }
 
 export interface Fine {
@@ -610,8 +608,6 @@ export interface Fine {
   lesson_id: string | null;
   instructor_name: string | null;
   learner_name: string | null;
-  queue_status?: string | null;
-  queue_resolution?: string | null;
 }
 
 export type QueueKind =
