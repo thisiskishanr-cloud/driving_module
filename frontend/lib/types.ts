@@ -1,6 +1,6 @@
 // Mirrors the FastAPI response schemas (see /api/v1/openapi.json).
 
-export type Role = "owner" | "office" | "instructor" | "learner";
+export type Role = "owner" | "office" | "instructor" | "learner" | "parent";
 
 export interface Me {
   id: string;

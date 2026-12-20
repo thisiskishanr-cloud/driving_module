@@ -64,7 +64,7 @@ def require_own_learner(ctx: Context) -> Learner:
 def _visible(ctx: Context):
     """Record rule: learners see only themselves; staff and instructors see their branch."""
     q = select(Learner)
-    if ctx.role == Role.learner:
+    if ctx.role in (Role.learner, Role.parent):
         ctx.require("learners.read_self")
         q = q.where(Learner.user_id == ctx.principal.user_id)
     else:

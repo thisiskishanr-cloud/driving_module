@@ -47,8 +47,10 @@ def get_principal(creds: HTTPAuthorizationCredentials | None = Depends(_bearer),
     user = db.get(User, uuid.UUID(claims["sub"]))
     if user is None or not user.is_active:
         raise AuthError("AUTH_TOKEN_INVALID", "User no longer active.")
-    return Principal(user_id=user.id, role=Role(user.role), branch_id=user.branch_id,
-                     email=user.email, full_name=user.full_name)
+    role = Role.parent if claims.get("role") == Role.parent.value and user.role == Role.learner.value else Role(user.role)
+    email = f"parent.{user.email}" if role == Role.parent else user.email
+    full_name = f"Parent of {user.full_name}" if role == Role.parent else user.full_name
+    return Principal(user_id=user.id, role=role, branch_id=user.branch_id, email=email, full_name=full_name)
 
 
 def get_ctx(principal: Principal = Depends(get_principal), db: Session = Depends(get_db),

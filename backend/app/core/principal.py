@@ -11,11 +11,12 @@ class Role(StrEnum):
     office = "office"
     instructor = "instructor"
     learner = "learner"
+    parent = "parent"
     system = "system"  # seeders, event handlers, worker. Never issued in a JWT.
 
 
 STAFF = frozenset({Role.owner, Role.office})
-ALL_HUMAN_ROLES = frozenset({Role.owner, Role.office, Role.instructor, Role.learner})
+ALL_HUMAN_ROLES = frozenset({Role.owner, Role.office, Role.instructor, Role.learner, Role.parent})
 
 
 @dataclass(frozen=True)

@@ -56,7 +56,7 @@ def _visible_ratings(ctx: Context):
     q = select(SkillRating)
     if ctx.can("progress.read_all"):
         return q
-    if ctx.role == Role.learner:
+    if ctx.role in (Role.learner, Role.parent):
         ctx.require("progress.read_own")
         return q.where(SkillRating.learner_id == learners.require_own_learner(ctx).id)
     ctx.require("progress.read_rated")

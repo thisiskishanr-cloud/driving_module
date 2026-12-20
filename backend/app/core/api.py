@@ -44,8 +44,15 @@ class TokenOut(BaseModel):
 def login(body: LoginIn, db: Session = Depends(get_db)):
     # Token lifetimes use the real system clock (JWT exp is verified against wall time),
     # never the injectable business clock.
-    token, user = users.login(db, email=body.email, password=body.password, now=SystemClock().now())
-    return TokenOut(access_token=token, user=MeOut.model_validate(user))
+    token, user, effective_role = users.login(db, email=body.email, password=body.password, now=SystemClock().now())
+    me_out = MeOut(
+        id=user.id,
+        email=f"parent.{user.email}" if effective_role == Role.parent else user.email,
+        full_name=f"Parent of {user.full_name}" if effective_role == Role.parent else user.full_name,
+        role=effective_role.value,
+        branch_id=user.branch_id,
+    )
+    return TokenOut(access_token=token, user=me_out)
 
 
 @router.get("/auth/me", response_model=MeOut, tags=["auth"])

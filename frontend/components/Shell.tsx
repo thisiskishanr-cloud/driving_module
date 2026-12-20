@@ -14,6 +14,10 @@ const OWNER_NAV = [
   { href: "/timetable", label: "Timetable", show: () => true },
 ];
 
+const PARENT_NAV = [
+  { href: "/parent", label: "Progress report", show: () => true },
+];
+
 const NAV = [
   { href: "/timetable", label: "Timetable", show: () => true },
   { href: "/book", label: "Book lesson", show: (role: string) => role !== "instructor" },
@@ -31,6 +35,7 @@ const ROLE_CHIP: Record<Role, string> = {
   office: "border border-line bg-mist text-ink-muted",
   instructor: "border border-line bg-mist text-ink-muted",
   learner: "border border-line bg-mist text-ink-muted",
+  parent: "border border-line bg-mist text-ink-muted",
 };
 
 export function BrandMark({ className = "h-7 w-7" }: { className?: string }) {
@@ -67,9 +72,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
     if (!loading && !me && !isLogin) router.replace("/login");
   }, [loading, me, isLogin, router]);
 
-  // Learners land on their dashboard (schedule + calendar) instead of the staff timetable.
+  // Learners land on their dashboard; parents only see their student's progress report.
   useEffect(() => {
     if (me?.role === "learner" && pathname === "/timetable") router.replace("/home");
+    if (me?.role === "parent" && pathname !== "/parent") router.replace("/parent");
   }, [me, pathname, router]);
 
   useEffect(() => {
@@ -117,8 +123,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
     );
   }
 
-  const navItems = me.role === "owner" ? OWNER_NAV : NAV.filter((n) => n.show(me.role));
-  const homeHref = me.role === "owner" ? "/dashboard" : "/timetable";
+  const navItems =
+    me.role === "owner" ? OWNER_NAV : me.role === "parent" ? PARENT_NAV : NAV.filter((n) => n.show(me.role));
+  const homeHref = me.role === "owner" ? "/dashboard" : me.role === "parent" ? "/parent" : "/timetable";
 
   return (
     <div className="ln-bg min-h-screen text-ink">

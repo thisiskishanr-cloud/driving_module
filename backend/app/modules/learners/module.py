@@ -12,7 +12,7 @@ module = Module(
     router=router,
     permissions={
         "learners.read": {Role.owner, Role.office, Role.instructor},
-        "learners.read_self": {Role.learner},
+        "learners.read_self": {Role.learner, Role.parent},
         "learners.write": {Role.owner, Role.office},
         "learners.notifications.read": {Role.owner, Role.office, Role.learner},
     },

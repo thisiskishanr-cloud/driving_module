@@ -69,11 +69,17 @@ def _clear_rate_limit(email: str) -> None:
         pass
 
 
-def login(db, *, email: str, password: str, now) -> tuple[str, User]:
+def login(db, *, email: str, password: str, now) -> tuple[str, User, Role]:
     email = email.strip().lower()
     _check_rate_limit(email)
-    user = db.scalar(select(User).where(User.email == email))
+    is_parent = email.startswith("parent.")
+    lookup_email = email[len("parent."):] if is_parent else email
+    q = select(User).where(User.email == lookup_email)
+    if is_parent:
+        q = q.where(User.role == Role.learner.value)
+    user = db.scalar(q)
     if user is None or not user.is_active or not verify_password(password, user.password_hash):
         raise AuthError("AUTH_INVALID_CREDENTIALS", "Email or password is incorrect.")
     _clear_rate_limit(email)
-    return create_token(user_id=user.id, role=user.role, branch_id=user.branch_id, now=now), user
+    effective_role = Role.parent if is_parent else Role(user.role)
+    return create_token(user_id=user.id, role=effective_role, branch_id=user.branch_id, now=now), user, effective_role

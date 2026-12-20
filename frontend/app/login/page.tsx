@@ -7,16 +7,19 @@ import { BrandMark } from "@/components/Shell";
 import { useAuth } from "@/lib/auth";
 
 const DEMO_ACCOUNTS = [
-  { label: "Owner", email: "owner@firstgear.in" },
-  { label: "Office", email: "office@firstgear.in" },
-  { label: "Instructor · Anita", email: "anita@firstgear.in" },
-  { label: "Learner · Aisha", email: "aisha@learner.in" },
-  { label: "Learner · Vikram", email: "vikram@learner.in" },
+  { label: "Owner", email: "owner@firstgear.in", isParent: false },
+  { label: "Office", email: "office@firstgear.in", isParent: false },
+  { label: "Instructor · Anita", email: "anita@firstgear.in", isParent: false },
+  { label: "Learner · Aisha", email: "aisha@learner.in", isParent: false },
+  { label: "Learner · Vikram", email: "vikram@learner.in", isParent: false },
+  { label: "Parent · Aisha", email: "parent.aisha@learner.in", isParent: true },
+  { label: "Parent · Vikram", email: "parent.vikram@learner.in", isParent: true },
 ];
 
 export default function LoginPage() {
   const { login } = useAuth();
   const router = useRouter();
+  const [mode, setMode] = useState<"standard" | "parent">("standard");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<unknown>(null);
@@ -27,8 +30,18 @@ export default function LoginPage() {
     setBusy(true);
     setError(null);
     try {
-      const user = await login(email, password);
-      router.replace(user.role === "owner" ? "/dashboard" : user.role === "learner" ? "/home" : "/timetable");
+      const normalized = email.trim().toLowerCase();
+      const loginEmail = mode === "parent" && !normalized.startsWith("parent.") ? `parent.${normalized}` : normalized;
+      const user = await login(loginEmail, password);
+      router.replace(
+        user.role === "owner"
+          ? "/dashboard"
+          : user.role === "learner"
+            ? "/home"
+            : user.role === "parent"
+              ? "/parent"
+              : "/timetable",
+      );
     } catch (err) {
       setError(err);
     } finally {
@@ -36,7 +49,8 @@ export default function LoginPage() {
     }
   }
 
-  function fillDemo(demoEmail: string) {
+  function fillDemo(demoEmail: string, isParent: boolean) {
+    setMode(isParent ? "parent" : "standard");
     setEmail(demoEmail);
     setPassword("FirstGear@123");
     setError(null);
@@ -52,23 +66,52 @@ export default function LoginPage() {
 
         <div className="rounded-[24px] border border-line bg-card p-6 shadow-float sm:p-7">
           <h1 className="text-xl font-semibold tracking-tight text-ink">Sign in</h1>
-          <p className="mt-1 text-xs text-ink-muted">Use your school staff or learner account.</p>
+          <p className="mt-1 text-xs text-ink-muted">
+            {mode === "parent"
+              ? "Sign in with parent email (parent.<student-email>) and the student's password."
+              : "Use your school staff or learner account."}
+          </p>
 
-          <form onSubmit={submit} className="mt-5 space-y-4">
+          <div className="mt-4 grid grid-cols-2 gap-1 rounded-[12px] border border-line bg-mist/60 p-1 text-xs font-medium">
+            <button
+              type="button"
+              onClick={() => setMode("standard")}
+              className={`rounded-[9px] py-1.5 transition-colors ${
+                mode === "standard" ? "bg-card text-ink shadow-soft" : "text-ink-muted hover:text-ink"
+              }`}
+            >
+              Staff / Learner
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode("parent")}
+              className={`rounded-[9px] py-1.5 transition-colors ${
+                mode === "parent" ? "bg-card text-ink shadow-soft" : "text-ink-muted hover:text-ink"
+              }`}
+            >
+              Parent
+            </button>
+          </div>
+
+          <form onSubmit={submit} className="mt-4 space-y-4">
             <label className="block">
-              <span className="text-xs font-medium text-ink-muted">Email</span>
+              <span className="text-xs font-medium text-ink-muted">
+                {mode === "parent" ? "Parent email" : "Email"}
+              </span>
               <input
                 type="email"
                 required
                 autoComplete="username"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="office@firstgear.in"
+                placeholder={mode === "parent" ? "parent.aisha@learner.in" : "office@firstgear.in"}
                 className="mt-1.5 w-full rounded-[12px] border border-line bg-mist/60 px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-muted/60 focus:border-primary focus:bg-card focus:outline-none"
               />
             </label>
             <label className="block">
-              <span className="text-xs font-medium text-ink-muted">Password</span>
+              <span className="text-xs font-medium text-ink-muted">
+                {mode === "parent" ? "Student password" : "Password"}
+              </span>
               <input
                 type="password"
                 required
@@ -100,7 +143,7 @@ export default function LoginPage() {
                 <button
                   key={acc.email}
                   type="button"
-                  onClick={() => fillDemo(acc.email)}
+                  onClick={() => fillDemo(acc.email, acc.isParent)}
                   className="rounded-[8px] border border-line bg-mist px-2.5 py-1 text-xs font-medium text-ink transition-colors hover:bg-cream-dark"
                 >
                   {acc.label}
