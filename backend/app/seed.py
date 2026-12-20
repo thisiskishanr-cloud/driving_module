@@ -77,20 +77,38 @@ COURSES = [
          max_upcoming_bookings=3, max_lessons_per_day=1),
 ]
 
-INSTRUCTORS = [  # (name, email, gender, teaches, shift, weekly_off)
+INSTRUCTORS = [  # (name, email, gender, teaches, shift, weekly_off) — 10 instructors covering 06:00–20:00
     ("Anita Menon", "anita@firstgear.in", "female", ["car", "two_wheeler"], (time(6), time(14)), None),
     ("Rahul Nair", "rahul@firstgear.in", "male", ["car"], (time(6), time(14)), None),
     ("Deepa Krishnan", "deepa@firstgear.in", "female", ["car", "two_wheeler"], (time(7), time(15)), None),
     ("Joseph Mathew", "joseph@firstgear.in", "male", ["car", "two_wheeler"], (time(12), time(20)), 1),
+    ("Snehal Kulkarni", "snehal@firstgear.in", "female", ["car", "two_wheeler"], (time(6), time(14)), 2),
+    ("Vikrant Deshmukh", "vikrant@firstgear.in", "male", ["car"], (time(7), time(15)), 3),
+    ("Pooja Joshi", "pooja@firstgear.in", "female", ["car", "two_wheeler"], (time(11), time(19)), 4),
+    ("Sandeep Patil", "sandeep@firstgear.in", "male", ["car", "two_wheeler"], (time(12), time(20)), 5),
+    ("Nikhil Gokhale", "nikhil@firstgear.in", "male", ["car"], (time(6), time(14)), 0),
+    ("Kavita Bhosale", "kavita@firstgear.in", "female", ["two_wheeler"], (time(10), time(18)), 3),
 ]
 
-VEHICLES = [  # (registration, make/model, type, dual_control, transmission)
-    ("KL 07 CA 1101", "Maruti Suzuki Dzire", "car", True, "manual"),
-    ("KL 07 CB 2202", "Hyundai Grand i10", "car", True, "manual"),
-    ("KL 07 CC 3303", "Maruti Suzuki Baleno", "car", True, "manual"),
-    ("KL 07 CD 4404", "Tata Tiago AMT", "car", True, "automatic"),
-    ("KL 07 SA 5505", "Honda Activa 6G", "two_wheeler", False, "automatic"),
-    ("KL 07 SB 6606", "TVS Jupiter", "two_wheeler", False, "automatic"),
+VEHICLES = [  # 12 dual-control cars + 6 scooters (Pune MH 12)
+    ("MH 12 CA 1101", "Maruti Suzuki Dzire", "car", True, "manual"),
+    ("MH 12 CB 2202", "Hyundai Grand i10", "car", True, "manual"),
+    ("MH 12 CC 3303", "Maruti Suzuki Baleno", "car", True, "manual"),
+    ("MH 12 CD 4404", "Tata Tiago AMT", "car", True, "automatic"),
+    ("MH 12 CE 5505", "Maruti Suzuki Swift", "car", True, "manual"),
+    ("MH 12 CF 6606", "Maruti Suzuki Swift", "car", True, "manual"),
+    ("MH 12 CG 7707", "Toyota Yaris", "car", True, "automatic"),
+    ("MH 12 CH 8808", "Maruti Suzuki S-Presso", "car", True, "manual"),
+    ("MH 12 CJ 9909", "Maruti Suzuki Alto K10", "car", True, "manual"),
+    ("MH 12 CK 1010", "Toyota Etios Liva", "car", True, "manual"),
+    ("MH 12 CL 1212", "Hyundai Grand i10", "car", True, "manual"),
+    ("MH 12 CM 1313", "Maruti Suzuki Dzire", "car", True, "manual"),
+    ("MH 12 SA 5505", "Honda Activa 6G", "two_wheeler", False, "automatic"),
+    ("MH 12 SB 6606", "TVS Jupiter", "two_wheeler", False, "automatic"),
+    ("MH 12 SC 7707", "Honda Activa 6G", "two_wheeler", False, "automatic"),
+    ("MH 12 SD 8808", "Suzuki Access 125", "two_wheeler", False, "automatic"),
+    ("MH 12 SE 9909", "TVS Jupiter", "two_wheeler", False, "automatic"),
+    ("MH 12 SF 1010", "Honda Activa 6G", "two_wheeler", False, "automatic"),
 ]
 
 LEARNERS = [  # (name, phone, email, gender, course code, requires_woman, prefers_woman)
@@ -100,6 +118,14 @@ LEARNERS = [  # (name, phone, email, gender, course code, requires_woman, prefer
     ("Vikram Iyer", "+91 98470 44444", "vikram@learner.in", "male", "CAR_LEARNER", False, False),
     ("Neha Thomas", "+91 98470 55555", "neha@learner.in", "female", "REFRESHER", False, False),
     ("Kiran Joseph", "+91 98470 66666", "kiran@learner.in", "male", "TWO_WHEELER", False, False),
+    ("Riya Deshpande", "+91 98220 11001", "riya@learner.in", "female", "CAR_LEARNER", True, False),
+    ("Siddharth Kulkarni", "+91 98220 11002", "siddharth@learner.in", "male", "CAR_LICENCE", False, False),
+    ("Tanvi Joshi", "+91 98220 11003", "tanvi@learner.in", "female", "TWO_WHEELER", False, True),
+    ("Omkar Patil", "+91 98220 11004", "omkar@learner.in", "male", "CAR_LEARNER", False, False),
+    ("Aditi Patwardhan", "+91 98220 11005", "aditi@learner.in", "female", "CAR_LICENCE", False, True),
+    ("Harshvardhan Kale", "+91 98220 11006", "harsh@learner.in", "male", "REFRESHER", False, False),
+    ("Meenal Shinde", "+91 98220 11007", "meenal@learner.in", "female", "CAR_LEARNER", False, False),
+    ("Pranav Chavan", "+91 98220 11008", "pranav@learner.in", "male", "TWO_WHEELER", False, False),
 ]
 
 
@@ -261,18 +287,30 @@ def _seed_tests(db, branch_id, today: date, enrollment_of: dict[str, Enrollment]
 # Chosen so the fleet screen shows every badge: an expired fitness certificate (blocked), a PUC due in
 # five days, a service due by odometer soon, a service date inside the 30-day window.
 FLEET = {
-    "KL 07 CA 1101": (400, 100, 60, 20_000),
-    "KL 07 CB 2202": (380, 140, 90, 25_000),
-    "KL 07 CC 3303": (-1, 120, 75, 40_000),
-    "KL 07 CD 4404": (420, 5, 120, 30_000),
-    "KL 07 SA 5505": (500, 160, 45, 12_000),
-    "KL 07 SB 6606": (510, 170, 20, 15_000),
+    "MH 12 CA 1101": (400, 100, 60, 20_000),
+    "MH 12 CB 2202": (380, 140, 90, 25_000),
+    "MH 12 CC 3303": (-1, 120, 75, 40_000),
+    "MH 12 CD 4404": (420, 5, 120, 30_000),
+    "MH 12 CE 5505": (450, 180, 90, 28_000),
+    "MH 12 CF 6606": (440, 175, 85, 22_000),
+    "MH 12 CG 7707": (460, 190, 100, 18_000),
+    "MH 12 CH 8808": (410, 160, 95, 24_000),
+    "MH 12 CJ 9909": (430, 150, 110, 26_000),
+    "MH 12 CK 1010": (390, 145, 70, 32_000),
+    "MH 12 CL 1212": (470, 200, 120, 15_000),
+    "MH 12 CM 1313": (480, 210, 130, 12_000),
+    "MH 12 SA 5505": (500, 160, 45, 12_000),
+    "MH 12 SB 6606": (510, 170, 20, 15_000),
+    "MH 12 SC 7707": (520, 180, 90, 10_000),
+    "MH 12 SD 8808": (530, 190, 95, 9_000),
+    "MH 12 SE 9909": (540, 200, 100, 11_000),
+    "MH 12 SF 1010": (550, 210, 105, 8_000),
 }
 # (registration, days ago, odometer km, litres). The third CA 1101 fill is a mileage anomaly.
 FUEL = [
-    ("KL 07 CA 1101", 20, 18_200, "30"), ("KL 07 CA 1101", 11, 18_620, "28"), ("KL 07 CA 1101", 3, 18_760, "30"),
-    ("KL 07 CB 2202", 6, 24_700, "32"),
-    ("KL 07 SA 5505", 9, 8_100, "4.5"), ("KL 07 SA 5505", 2, 8_330, "4.6"),
+    ("MH 12 CA 1101", 20, 18_200, "30"), ("MH 12 CA 1101", 11, 18_620, "28"), ("MH 12 CA 1101", 3, 18_760, "30"),
+    ("MH 12 CB 2202", 6, 24_700, "32"),
+    ("MH 12 SA 5505", 9, 8_100, "4.5"), ("MH 12 SA 5505", 2, 8_330, "4.6"),
 ]
 
 
@@ -308,12 +346,12 @@ def _seed_fleet_demo(db, branch_id, now, today: date, enrollment_of: dict[str, E
         Lesson.starts_at < now - timedelta(days=9)).order_by(Lesson.starts_at.desc()))
     fines = []
     if vikram_past is not None:
-        fines.append(("KL-CHN-2026-0912", vikram_past.vehicle_id, vikram_past.starts_at + timedelta(minutes=20),
+        fines.append(("MH-PUN-2026-0912", vikram_past.vehicle_id, vikram_past.starts_at + timedelta(minutes=20),
                       "Driving without seat belt (learner)", 50_000))
-    car1 = _vehicle_by_reg(db, "KL 07 CA 1101")
+    car1 = _vehicle_by_reg(db, "MH 12 CA 1101")
     if car1 is not None:
         night = ist_datetime(today - timedelta(days=3), time(21, 30))
-        fines.append(("KL-CHN-2026-1044", car1.id, night, "Parking in a no-parking zone, MG Road", 100_000))
+        fines.append(("MH-PUN-2026-1044", car1.id, night, "Parking in a no-parking zone, FC Road", 100_000))
     for challan, vehicle_id, at, offence, amount in fines:
         if db.scalar(select(Fine.id).where(Fine.challan_number == challan)) is None:
             fine = FineIn(vehicle_id=vehicle_id, occurred_at=at, amount_paise=amount, offence=offence,
@@ -343,10 +381,15 @@ def run() -> None:
     now = SystemClock().now()
     today = ist_date(now)
     with SessionLocal() as db:
-        branch = db.scalar(select(Branch).where(Branch.code == "KOCHI"))
+        branch = db.scalar(select(Branch).where(Branch.code == "PUNE")) or db.scalar(
+            select(Branch).where(Branch.code == "KOCHI")
+        )
         if branch is None:
-            branch = Branch(code="KOCHI", name="FirstGear Kochi (Main)")
+            branch = Branch(code="PUNE", name="FirstGear Driving School, Pune")
             db.add(branch)
+            db.flush()
+        elif branch.name != "FirstGear Driving School, Pune":
+            branch.name = "FirstGear Driving School, Pune"
             db.flush()
         ctx = Context.system(db, branch.id)
 
@@ -381,7 +424,7 @@ def run() -> None:
             learner = db.scalar(select(Learner).where(Learner.phone == phone))
             if learner is None:
                 learner = learners.create_learner(ctx, LearnerCreate(
-                    full_name=name, phone=phone, email=email, gender=gender, address=f"{name.split()[0]}'s home, Kochi",
+                    full_name=name, phone=phone, email=email, gender=gender, address=f"{name.split()[0]}'s home, Pune",
                     requires_woman_instructor=requires, prefers_woman_instructor=prefers,
                     login={"email": email, "password": DEMO_PASSWORD}))
             course = course_by_code[code]
@@ -439,11 +482,19 @@ def run() -> None:
             )))
 
         today_plan = [
-            ("Aisha Rahman", time(8, 0), {"pickup": True, "pickup_address": "Kadavanthra, Kochi"}),
+            ("Aisha Rahman", time(8, 0), {"pickup": True, "pickup_address": "Kothrud, Pune"}),
             ("Priya Varghese", time(9, 0), {}),
             ("Arjun Das", time(10, 0), {}),
             ("Kiran Joseph", time(11, 0), {}),
             ("Neha Thomas", time(14, 0), {}),
+            ("Riya Deshpande", time(7, 0), {"pickup": True, "pickup_address": "Baner, Pune"}),
+            ("Siddharth Kulkarni", time(7, 0), {}),
+            ("Tanvi Joshi", time(8, 0), {}),
+            ("Omkar Patil", time(10, 0), {"pickup": True, "pickup_address": "Aundh, Pune"}),
+            ("Aditi Patwardhan", time(12, 0), {}),
+            ("Harshvardhan Kale", time(15, 0), {}),
+            ("Meenal Shinde", time(16, 0), {}),
+            ("Pranav Chavan", time(17, 0), {}),
         ]
         for name, at, kw in today_plan:
             if not has_day_lesson(name, today):
@@ -457,10 +508,14 @@ def run() -> None:
             ("Aisha Rahman", time(7, 0), {}),                   # requires a woman -> Anita/Deepa only
             ("Priya Varghese", time(7, 0), {}),                 # prefers a woman  -> the other woman
             ("Vikram Iyer", time(7, 0), {}),                    # last covered lesson; 07:00 now fully booked
-            ("Arjun Das", time(9, 0), {"pickup": True, "pickup_address": "Panampilly Nagar, Kochi"}),
+            ("Arjun Das", time(9, 0), {"pickup": True, "pickup_address": "Viman Nagar, Pune"}),
             ("Neha Thomas", time(10, 0), {}),                   # refresher, ₹700 per lesson
             ("Kiran Joseph", time(16, 0), {}),
             ("Priya Varghese", time(17, 0), {}),                # women off shift -> soft preference falls back
+            ("Riya Deshpande", time(8, 0), {}),
+            ("Siddharth Kulkarni", time(11, 0), {}),
+            ("Omkar Patil", time(14, 0), {}),
+            ("Aditi Patwardhan", time(16, 0), {}),
         ]
         for name, at, kw in plan:
             day = tomorrow + timedelta(days=1) if (name, at) == ("Priya Varghese", time(17, 0)) else tomorrow
@@ -487,7 +542,7 @@ def run() -> None:
                 course_code="CAR_LEARNER",
                 preferred_time="Morning 07:00-09:00",
                 pickup_needed=True,
-                pickup_address="Kakkanad Infopark Gate, Kochi",
+                pickup_address="Hinjewadi Phase 1, Pune",
                 woman_instructor_preference="required",
                 consent_to_message=True,
                 gender="female",
@@ -544,13 +599,13 @@ def run() -> None:
                 course_code="REFRESHER",
                 preferred_time="Weekends",
                 pickup_needed=True,
-                pickup_address="Edappally Toll, Kochi",
+                pickup_address="Shivajinagar, Pune",
                 woman_instructor_preference="preferred",
                 consent_to_message=False,
                 gender="female",
                 notes="WhatsApp DM: Asked for Sunday-only refresher.",
                 target_status="lost",
-                lost_reason="Relocated out of Kochi before starting",
+                lost_reason="Relocated out of Pune before starting",
             ),
         ]
         for spec in seed_enquiries:

@@ -641,7 +641,7 @@ function MyLicence() {
                       <div className="flex items-center gap-2">
                         <span className="h-1.5 w-1.5 rounded-full bg-racing" />
                         <span className="text-[11px] font-medium text-white/75">
-                          FirstGear · Kerala RTO
+                          FirstGear · Pune RTO
                         </span>
                       </div>
                       <div className="text-sm font-semibold text-white sm:text-base">
