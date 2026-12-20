@@ -301,3 +301,46 @@ progress.fg-progress::-moz-progress-bar {
     animation: none !important;
   }
 }
+
+/* ---- Login premium shell (app/login) ----------------------------------------------------
+   Cinematic hero panel: slow settle-in zoom, film grain, deep layered shadow, button sheen. */
+.lg-shell {
+  background: #fff;
+  box-shadow:
+    0 0 0 1px rgb(18 18 20 / 0.06),
+    0 50px 100px -40px rgb(18 18 20 / 0.5),
+    0 18px 36px -18px rgb(18 18 20 / 0.28);
+}
+.lg-hero-img {
+  animation: lg-settle 2.4s cubic-bezier(0.22, 0.8, 0.24, 1) both;
+  will-change: transform;
+}
+@keyframes lg-settle {
+  from { transform: scale(1.09); }
+  to { transform: scale(1.01); }
+}
+.lg-grain {
+  opacity: 0.5;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.32'/%3E%3C/svg%3E");
+}
+.lg-sheen {
+  position: relative;
+  overflow: hidden;
+}
+.lg-sheen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / 0.35) 50%, transparent 65%);
+  transform: translateX(-120%);
+  transition: transform 0.7s cubic-bezier(0.22, 0.8, 0.24, 1);
+  pointer-events: none;
+}
+.lg-sheen:hover:not(:disabled)::after {
+  transform: translateX(120%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .lg-hero-img { animation: none !important; }
+  .lg-sheen::after { transition: none !important; }
+}
