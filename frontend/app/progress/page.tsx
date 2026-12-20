@@ -1,11 +1,11 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { ErrorBox } from "@/components/ErrorBox";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { istDate, istTime } from "@/lib/time";
+import { istDate, istTime, istToday } from "@/lib/time";
 import {
   LESSON_TYPE_LABEL,
   SKILL_LABEL,
@@ -429,29 +429,61 @@ function PracticeTest({ onFinished }: { onFinished: () => void }) {
 // =========================================================================================
 function InstructorRatings() {
   const [lessons, setLessons] = useState<RateableLesson[]>([]);
+  const [ratingsByLesson, setRatingsByLesson] = useState<Record<string, SkillRating>>({});
+  const [learnerFilter, setLearnerFilter] = useState("");
+  const [dateFilter, setDateFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | "pending" | "rated">("all");
   const [selected, setSelected] = useState<RateableLesson | null>(null);
   const [scores, setScores] = useState<Partial<Record<Skill, number>>>({});
   const [comment, setComment] = useState("");
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
 
-  const load = useCallback(() => {
-    api<RateableLesson[]>("/progress/rateable-lessons").then(setLessons).catch(setError);
+  const load = useCallback(async () => {
+    try {
+      const [ls, rs] = await Promise.all([
+        api<RateableLesson[]>("/progress/rateable-lessons"),
+        api<SkillRating[]>("/progress/ratings"),
+      ]);
+      setLessons(ls);
+      setRatingsByLesson(Object.fromEntries(rs.map((r) => [r.lesson_id, r])));
+    } catch (e) {
+      setError(e);
+    }
   }, []);
   useEffect(() => {
     load();
   }, [load]);
+
+  const learnerOptions = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const l of lessons) map.set(l.learner_id, l.learner_name);
+    return [...map.entries()].sort((a, b) => a[1].localeCompare(b[1]));
+  }, [lessons]);
+
+  const filtered = useMemo(() => {
+    return lessons.filter((l) => {
+      if (learnerFilter && l.learner_id !== learnerFilter) return false;
+      if (dateFilter && l.starts_at_local.slice(0, 10) !== dateFilter) return false;
+      if (statusFilter === "pending" && l.rated) return false;
+      if (statusFilter === "rated" && !l.rated) return false;
+      return true;
+    });
+  }, [lessons, learnerFilter, dateFilter, statusFilter]);
 
   async function save() {
     if (!selected) return;
     setBusy(true);
     setError(null);
     try {
-      await api("/progress/ratings", { method: "POST", body: { lesson_id: selected.lesson_id, ...scores, comment: comment || null } });
+      await api("/progress/ratings", {
+        method: "POST",
+        body: { lesson_id: selected.lesson_id, ...scores, comment: comment || null },
+      });
       setSelected(null);
       setScores({});
       setComment("");
-      load();
+      await load();
     } catch (e) {
       setError(e);
     } finally {
@@ -460,87 +492,202 @@ function InstructorRatings() {
   }
 
   const skills = selected ? SKILLS.filter((k) => !(selected.vehicle_type === "two_wheeler" && k === "clutch")) : [];
+  const existingReport = selected ? ratingsByLesson[selected.lesson_id] ?? null : null;
+
   return (
-    <div className="grid gap-5 lg:grid-cols-[1fr_380px]">
-      <div className="space-y-3">
+    <div className="space-y-5">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <h1 className="text-[28px] font-semibold leading-tight tracking-tight text-ink sm:text-[32px]">
-            Rate my completed lessons
+            Class progress reports
           </h1>
           <p className="mt-1 text-sm text-ink-muted">
-            You can rate only lessons you taught. Ratings are visible to the office, the owner, and the learner.
+            Add or review datewise progress reports for any previous session you taught.
           </p>
         </div>
-        <ul className="divide-y divide-line rounded-[20px] border border-line bg-card text-sm">
-          {lessons.length === 0 && <li className="p-5 text-ink-muted">No completed lessons yet.</li>}
-          {lessons.map((l) => (
-            <li key={l.lesson_id} className="flex flex-wrap items-center gap-3 px-4 py-3">
-              <span className="w-44 whitespace-nowrap text-xs text-ink-muted">
-                {istDate(l.starts_at)} {istTime(l.starts_at)}
-              </span>
-              <span className="flex-1 font-semibold text-ink">{l.learner_name}</span>
-              <span className="rounded-full bg-cream px-2.5 py-0.5 text-[11px] font-medium text-ink-muted">
-                {LESSON_TYPE_LABEL[l.lesson_type]}
-              </span>
-              {l.rated ? (
-                <span className="rounded-full bg-mint px-2.5 py-0.5 text-xs font-semibold text-ink">Rated</span>
-              ) : (
+
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            aria-label="Filter by learner"
+            value={learnerFilter}
+            onChange={(e) => setLearnerFilter(e.target.value)}
+            className="rounded-[12px] border border-line bg-card px-3 py-2 text-xs font-medium text-ink focus:border-primary focus:outline-none"
+          >
+            <option value="">All learners</option>
+            {learnerOptions.map(([id, name]) => (
+              <option key={id} value={id}>
+                {name}
+              </option>
+            ))}
+          </select>
+
+          <div className="flex items-center gap-1 rounded-[12px] border border-line bg-card px-2.5 py-1.5">
+            <input
+              aria-label="Filter by date"
+              type="date"
+              max={istToday()}
+              value={dateFilter}
+              onChange={(e) => setDateFilter(e.target.value)}
+              className="bg-transparent text-xs font-medium text-ink focus:outline-none"
+            />
+            {dateFilter && (
+              <button
+                type="button"
+                onClick={() => setDateFilter("")}
+                className="rounded-[6px] px-1.5 py-0.5 text-[11px] font-medium text-ink-muted hover:bg-mist hover:text-ink"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1 rounded-[12px] border border-line bg-card p-1">
+            {(
+              [
+                ["all", "All"],
+                ["pending", "Needs report"],
+                ["rated", "Reported"],
+              ] as const
+            ).map(([k, label]) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setStatusFilter(k)}
+                className={`rounded-[8px] px-2.5 py-1 text-xs font-medium transition-colors ${
+                  statusFilter === k ? "bg-primary text-white" : "text-ink-muted hover:text-ink"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="grid gap-5 lg:grid-cols-[1fr_380px]">
+        <ul className="divide-y divide-line rounded-[20px] border border-line bg-card text-sm self-start">
+          {filtered.length === 0 && (
+            <li className="p-6 text-center text-ink-muted">
+              {lessons.length === 0 ? "No completed lessons yet." : "No completed lessons match these filters."}
+            </li>
+          )}
+          {filtered.map((l) => {
+            const isSel = selected?.lesson_id === l.lesson_id;
+            return (
+              <li
+                key={l.lesson_id}
+                className={`flex flex-wrap items-center gap-3 px-4 py-3 ${isSel ? "bg-mist/60" : ""}`}
+              >
+                <span className="w-44 whitespace-nowrap text-xs text-ink-muted">
+                  {istDate(l.starts_at)} {istTime(l.starts_at)}
+                </span>
+                <span className="flex-1 font-semibold text-ink">{l.learner_name}</span>
+                <span className="rounded-full bg-cream px-2.5 py-0.5 text-[11px] font-medium text-ink-muted">
+                  {LESSON_TYPE_LABEL[l.lesson_type]}
+                </span>
+                {l.rated ? (
+                  <button
+                    type="button"
+                    onClick={() => setSelected(l)}
+                    className="rounded-full bg-mint px-2.5 py-0.5 text-xs font-semibold text-[#166534] hover:opacity-85"
+                  >
+                    View report
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelected(l);
+                      setScores({});
+                      setComment("");
+                      setError(null);
+                    }}
+                    className="rounded-[12px] bg-primary px-3 py-1 text-xs font-semibold text-white hover:bg-primary-hover"
+                  >
+                    Add report
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+
+        {selected && (
+          <div className="space-y-3 rounded-[20px] border border-line bg-card p-5 text-sm self-start">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <div className="text-xs font-medium text-ink-muted">
+                  {existingReport ? "Submitted progress report" : "Add progress report"}
+                </div>
+                <div className="mt-0.5 font-semibold text-ink">
+                  {selected.learner_name} · {istDate(selected.starts_at)} {istTime(selected.starts_at)}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelected(null)}
+                aria-label="Close report panel"
+                className="rounded-[8px] px-2 py-1 text-xs text-ink-muted hover:bg-mist hover:text-ink"
+              >
+                ✕
+              </button>
+            </div>
+
+            {existingReport ? (
+              <div className="space-y-2.5 border-t border-line pt-3">
+                {skills.map((k) => (
+                  <div key={k} className="flex items-center justify-between text-xs">
+                    <span className="text-ink-muted">{SKILL_LABEL[k]}</span>
+                    <span className="font-semibold tabular-nums text-ink">
+                      {existingReport[k] != null ? `${existingReport[k]} / 5` : "—"}
+                    </span>
+                  </div>
+                ))}
+                {existingReport.comment && (
+                  <p className="rounded-[12px] bg-mist p-3 text-xs text-ink">{existingReport.comment}</p>
+                )}
+              </div>
+            ) : (
+              <>
+                {skills.map((k) => (
+                  <div key={k} className="flex items-center justify-between">
+                    <span className="text-ink">{SKILL_LABEL[k]}</span>
+                    <div className="flex gap-1">
+                      {[1, 2, 3, 4, 5].map((v) => (
+                        <button
+                          key={v}
+                          type="button"
+                          onClick={() => setScores((s) => ({ ...s, [k]: s[k] === v ? undefined : v }))}
+                          className={`h-8 w-8 rounded-[10px] text-xs font-semibold transition-colors ${
+                            scores[k] === v ? "bg-primary text-white" : "bg-cream text-ink hover:bg-cream-dark"
+                          }`}
+                        >
+                          {v}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+                <textarea
+                  placeholder="Session notes for the learner (optional)"
+                  value={comment}
+                  onChange={(e) => setComment(e.target.value)}
+                  className="w-full rounded-[12px] border border-line bg-cream/40 px-3 py-2 text-sm text-ink focus:border-primary focus:bg-card focus:outline-none"
+                />
+                <ErrorBox error={error} />
                 <button
                   type="button"
-                  onClick={() => setSelected(l)}
-                  className="rounded-[12px] bg-primary px-3 py-1 text-xs font-semibold text-white hover:bg-primary-hover"
+                  disabled={busy}
+                  onClick={save}
+                  className="w-full rounded-[12px] bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-50"
                 >
-                  Rate
+                  {busy ? "Saving…" : "Save report"}
                 </button>
-              )}
-            </li>
-          ))}
-        </ul>
-      </div>
-      {selected && (
-        <div className="space-y-3 rounded-[20px] border border-line bg-card p-5 text-sm self-start">
-          <div>
-            <div className="text-xs font-medium text-ink-muted">Rate lesson</div>
-            <div className="mt-0.5 font-semibold text-ink">
-              {selected.learner_name} · {istDate(selected.starts_at)}
-            </div>
+              </>
+            )}
           </div>
-          {skills.map((k) => (
-            <div key={k} className="flex items-center justify-between">
-              <span className="text-ink">{SKILL_LABEL[k]}</span>
-              <div className="flex gap-1">
-                {[1, 2, 3, 4, 5].map((v) => (
-                  <button
-                    key={v}
-                    type="button"
-                    onClick={() => setScores((s) => ({ ...s, [k]: s[k] === v ? undefined : v }))}
-                    className={`h-8 w-8 rounded-[10px] text-xs font-semibold transition-colors ${
-                      scores[k] === v ? "bg-primary text-white" : "bg-cream text-ink hover:bg-cream-dark"
-                    }`}
-                  >
-                    {v}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ))}
-          <textarea
-            placeholder="Comment for the learner (optional)"
-            value={comment}
-            onChange={(e) => setComment(e.target.value)}
-            className="w-full rounded-[12px] border border-line bg-cream/40 px-3 py-2 text-sm text-ink focus:border-primary focus:bg-card focus:outline-none"
-          />
-          <ErrorBox error={error} />
-          <button
-            type="button"
-            disabled={busy}
-            onClick={save}
-            className="w-full rounded-[12px] bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-50"
-          >
-            Save rating
-          </button>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }
