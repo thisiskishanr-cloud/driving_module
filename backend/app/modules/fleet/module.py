@@ -17,7 +17,8 @@ module = Module(
     router=router,
     permissions={
         "fleet.read": {Role.owner, Role.office, Role.instructor},
-        "fleet.manage": {Role.owner, Role.office},       # papers, service, breakdowns, absences, reassign
+        "fleet.manage": {Role.owner, Role.office},       # papers, service, restore, absences, reassign
+        "fleet.breakdown": {Role.owner, Role.office, Role.instructor},
         "fleet.fuel": {Role.owner, Role.office, Role.instructor},
         "fleet.fines": {Role.owner, Role.office},
         "fleet.queue": {Role.owner, Role.office},

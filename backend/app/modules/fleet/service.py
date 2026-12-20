@@ -553,7 +553,7 @@ def reassign(ctx: Context, lesson_id: uuid.UUID, *, vehicle_id: uuid.UUID | None
 def report_breakdown(ctx: Context, vehicle_id: uuid.UUID, *, reason: str, at: datetime | None = None
                      ) -> VehicleFleetProfile:
     """Flag the vehicle unavailable and emit VehicleBrokeDown in the same transaction."""
-    ctx.require("fleet.manage")
+    ctx.require("fleet.breakdown")
     p = _require_profile(ctx, vehicle_id, for_update=True)
     at = to_utc(at) if at else ctx.now
     if at > ctx.now:
@@ -620,6 +620,12 @@ def handle_breakdown(ctx: Context, event_id: uuid.UUID, vehicle_id: uuid.UUID, a
                       + (f"{len(free)} replacement vehicle(s) free." if free
                          else "No replacement vehicle is free: reschedule or cancel."),
                dedupe_key=f"breakdown:{event_id}:{lesson.id}")
+    if not upcoming:
+        _queue(ctx, kind="vehicle_breakdown", severity="warning", branch_id=vehicle.branch_id,
+               vehicle_id=vehicle_id,
+               title=f"{vehicle.registration_number} reported broken down",
+               detail=f"Reason: {reason}. Vehicle is blocked from scheduling until restored.",
+               dedupe_key=f"breakdown:{event_id}:vehicle")
     return {"interrupted_lesson_id": interrupted, "upcoming": len(upcoming)}
 
 
