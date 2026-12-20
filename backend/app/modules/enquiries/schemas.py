@@ -84,6 +84,7 @@ class EnquiryMergeIn(Schema):
 class TransitionStatusIn(Schema):
     status: EnquiryStatus
     lost_reason: str | None = Field(None, max_length=500)
+    date_of_birth: date | None = None
 
 
 class BookTrialIn(Schema):

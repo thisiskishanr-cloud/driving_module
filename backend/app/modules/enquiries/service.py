@@ -192,10 +192,18 @@ def transition_status(ctx: Context, enquiry_id: uuid.UUID, data: TransitionStatu
             details={"current_status": enquiry.status, "target_status": data.status, "allowed": sorted(allowed)},
         )
     if data.status == "trial_booked":
-        raise RuleViolation(
-            "TRIAL_BOOKING_REQUIRED",
-            "Use the trial booking action to move an enquiry to trial_booked.",
-        )
+        if data.date_of_birth is not None:
+            enquiry.date_of_birth = data.date_of_birth
+        dob = enquiry.date_of_birth
+        if dob is None and enquiry.learner_id is not None:
+            linked = ctx.db.get(Learner, enquiry.learner_id)
+            dob = linked.date_of_birth if linked else None
+        if dob is None:
+            raise RuleViolation(
+                "DOB_REQUIRED",
+                "Date of birth is required to verify age (>= 18) for trial booking.",
+            )
+        learners.validate_age_eligibility(dob, ist_date(ctx.now), min_age=18)
     if data.status == "enrolled":
         raise RuleViolation(
             "CONVERSION_REQUIRED",

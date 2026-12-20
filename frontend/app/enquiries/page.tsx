@@ -77,9 +77,7 @@ export default function EnquiriesPage() {
   const [lostTarget, setLostTarget] = useState<Enquiry | null>(null);
   const [lostReason, setLostReason] = useState("");
   const [trialTarget, setTrialTarget] = useState<Enquiry | null>(null);
-  const [trialStartsAt, setTrialStartsAt] = useState("");
-  const [trialInstructorId, setTrialInstructorId] = useState("");
-  const [trialVehicleId, setTrialVehicleId] = useState("");
+  const [trialDob, setTrialDob] = useState("");
   const [convertTarget, setConvertTarget] = useState<Enquiry | null>(null);
   const [convertDob, setConvertDob] = useState("");
   const [createdCreds, setCreatedCreds] = useState<{ name: string; email: string; password: string } | null>(null);
@@ -231,23 +229,23 @@ export default function EnquiriesPage() {
     }
   }
 
-  async function handleBookTrial(e: React.FormEvent) {
-    e.preventDefault();
-    if (!trialTarget) return;
+  async function handleBookTrial(enquiry: Enquiry, overrideDob?: string) {
+    if (!enquiry.date_of_birth && !overrideDob) {
+      setTrialTarget(enquiry);
+      setTrialDob("");
+      return;
+    }
     setError(null);
     try {
-      await api(`/enquiries/${trialTarget.id}/book-trial`, {
+      await api(`/enquiries/${enquiry.id}/transition`, {
         method: "POST",
         body: {
-          starts_at: trialStartsAt,
-          instructor_id: trialInstructorId || null,
-          vehicle_id: trialVehicleId || null,
+          status: "trial_booked",
+          ...(overrideDob ? { date_of_birth: overrideDob } : {}),
         },
       });
       setTrialTarget(null);
-      setTrialStartsAt("");
-      setTrialInstructorId("");
-      setTrialVehicleId("");
+      setTrialDob("");
       await loadAll();
     } catch (err) {
       setError(err);
@@ -307,7 +305,7 @@ export default function EnquiriesPage() {
       return;
     }
     if (targetStatus === "trial_booked") {
-      setTrialTarget(item);
+      handleBookTrial(item);
       return;
     }
     if (targetStatus === "enrolled") {
@@ -619,7 +617,7 @@ export default function EnquiriesPage() {
                           {enq.status === "contacted" && (
                             <button
                               type="button"
-                              onClick={() => setTrialTarget(enq)}
+                              onClick={() => handleBookTrial(enq)}
                               className="rounded-[12px] bg-lavender px-2.5 py-1.5 text-xs font-semibold text-ink hover:opacity-90"
                             >
                               Book trial
@@ -695,44 +693,26 @@ export default function EnquiriesPage() {
 
       {trialTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4 backdrop-blur-[1px]">
-          <form onSubmit={handleBookTrial} className="w-full max-w-md space-y-4 rounded-[20px] border border-line bg-card p-6 shadow-float">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleBookTrial(trialTarget, trialDob);
+            }}
+            className="w-full max-w-md space-y-4 rounded-[20px] border border-line bg-card p-6 shadow-float"
+          >
             <div>
               <h2 className="text-lg font-semibold text-ink">Book trial for {trialTarget.name}</h2>
             </div>
-            <div>
-              <label className={labelCls}>Start time (IST) *</label>
-              <input
-                type="datetime-local"
-                required
-                value={trialStartsAt}
-                onChange={(e) => setTrialStartsAt(e.target.value)}
-                className={inputCls}
-              />
-            </div>
-            <div>
-              <label className={labelCls}>Instructor (optional)</label>
-              <select value={trialInstructorId} onChange={(e) => setTrialInstructorId(e.target.value)} className={inputCls}>
-                <option value="">Auto-assign</option>
-                {instructors.map((i) => (
-                  <option key={i.id} value={i.id}>
-                    {i.full_name} ({i.gender})
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className={labelCls}>Vehicle (optional)</label>
-              <select value={trialVehicleId} onChange={(e) => setTrialVehicleId(e.target.value)} className={inputCls}>
-                <option value="">Auto-assign</option>
-                {vehicles
-                  .filter((v) => v.vehicle_type === trialTarget.course.vehicle_type)
-                  .map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.registration_number} · {v.make_model}
-                    </option>
-                  ))}
-              </select>
-            </div>
+            <p className="text-xs text-ink-muted">
+              Date of birth is required to verify age (18+) before moving to Trial Booked.
+            </p>
+            <input
+              type="date"
+              required
+              value={trialDob}
+              onChange={(e) => setTrialDob(e.target.value)}
+              className={inputCls}
+            />
             <div className="flex justify-end gap-2">
               <button
                 type="button"
