@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import sqlalchemy as sa
 from alembic import op
-from sqlalchemy.dialects import postgresql
 
 revision = "fleet_0002"
 down_revision = "fleet_0001"
@@ -70,27 +69,21 @@ def upgrade() -> None:
         "instructor_absences",
         "status IN ('pending', 'approved', 'rejected')",
     )
-    op.drop_constraint("ex_instructor_absences_overlap", "instructor_absences", type_="exclude")
-    op.create_exclude_constraint(
-        "ex_instructor_absences_overlap",
-        "instructor_absences",
-        ("instructor_id", "="),
-        (sa.column("period", postgresql.TSTZRANGE), "&&"),
-        using="gist",
-        where=sa.text("deleted_at IS NULL AND status <> 'rejected'"),
+    op.execute("ALTER TABLE instructor_absences DROP CONSTRAINT IF EXISTS ex_instructor_absences_overlap")
+    op.execute(
+        "ALTER TABLE instructor_absences ADD CONSTRAINT ex_instructor_absences_overlap "
+        "EXCLUDE USING gist (instructor_id WITH =, period WITH &&) "
+        "WHERE (deleted_at IS NULL AND status <> 'rejected')"
     )
     op.execute(LESSON_GUARD_UPDATED)
 
 
 def downgrade() -> None:
-    op.drop_constraint("ex_instructor_absences_overlap", "instructor_absences", type_="exclude")
-    op.create_exclude_constraint(
-        "ex_instructor_absences_overlap",
-        "instructor_absences",
-        ("instructor_id", "="),
-        (sa.column("period", postgresql.TSTZRANGE), "&&"),
-        using="gist",
-        where=sa.text("deleted_at IS NULL"),
+    op.execute("ALTER TABLE instructor_absences DROP CONSTRAINT IF EXISTS ex_instructor_absences_overlap")
+    op.execute(
+        "ALTER TABLE instructor_absences ADD CONSTRAINT ex_instructor_absences_overlap "
+        "EXCLUDE USING gist (instructor_id WITH =, period WITH &&) "
+        "WHERE (deleted_at IS NULL)"
     )
     op.drop_constraint("ck_instructor_absences_absence_status_valid", "instructor_absences", type_="check")
     op.drop_column("instructor_absences", "status")
