@@ -59,7 +59,7 @@ export default function DashboardPage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-[28px] font-semibold leading-tight tracking-tight text-ink sm:text-[32px]">
-            FirstGear Driving School
+            Driving school
           </h1>
           <p className="mt-1 text-xs font-medium text-ink-muted">
             {dash ? `${dash.period_start_ist} to ${dash.period_end_ist} IST` : "IST boundaries"}
