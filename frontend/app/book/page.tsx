@@ -37,6 +37,7 @@ export default function BookPage() {
   const [address, setAddress] = useState("");
 
   const [availability, setAvailability] = useState<Availability | null>(null);
+  const [slotsOpen, setSlotsOpen] = useState(false);
   const [checking, setChecking] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -73,6 +74,13 @@ export default function BookPage() {
   useEffect(() => {
     setAvailability(null);
   }, [enrollmentId, day, pickup]);
+
+  useEffect(() => {
+    if (slotsOpen && enrollmentId && !availability && !checking) {
+      void checkAvailability();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slotsOpen, enrollmentId, day, pickup]);
 
   async function checkAvailability() {
     if (!enrollmentId) return;
@@ -146,7 +154,7 @@ export default function BookPage() {
         </h1>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
+      <div className="max-w-2xl space-y-5">
         <form onSubmit={submit} className="space-y-5 rounded-[20px] border border-line bg-card p-6">
           <label className="block">
             <span className="text-xs font-medium text-ink-muted">Learner &amp; course</span>
@@ -295,20 +303,12 @@ export default function BookPage() {
             </div>
           )}
 
-          <div className="flex flex-wrap gap-2.5">
+          <div className="flex flex-wrap items-center gap-3">
             <button
               disabled={submitting || !enrollmentId}
               className="rounded-[12px] bg-primary px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-primary-hover disabled:opacity-50"
             >
               {submitting ? "Booking…" : "Book lesson"}
-            </button>
-            <button
-              type="button"
-              onClick={checkAvailability}
-              disabled={checking || !enrollmentId}
-              className="rounded-[12px] border border-line bg-cream px-4 py-2.5 text-sm font-medium text-ink transition-colors hover:bg-cream-dark disabled:opacity-50"
-            >
-              {checking ? "Checking…" : "Show free slots"}
             </button>
           </div>
 
@@ -334,54 +334,78 @@ export default function BookPage() {
           )}
         </form>
 
-        <aside className="rounded-[20px] border border-line bg-card p-5 text-sm">
-          <h2 className="mb-3 text-base font-semibold text-ink">
-            Free slots {availability && `· ${istDate(`${availability.date}T12:00:00+05:30`)}`}
-          </h2>
-          {!availability && (
-            <p className="rounded-[12px] bg-cream/60 p-4 text-xs leading-relaxed text-ink-muted">
-              Choose a learner and date, then click “Show free slots”. Slots are computed by the same rules the booking uses.
-            </p>
+        <section className="rounded-[20px] border border-line bg-card text-sm">
+          <button
+            type="button"
+            onClick={() => setSlotsOpen((prev) => !prev)}
+            aria-expanded={slotsOpen}
+            className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left transition-colors hover:bg-cream/40"
+          >
+            <div>
+              <div className="text-sm font-semibold text-ink">
+                Or pick from available slots
+                {availability && ` · ${istDate(`${availability.date}T12:00:00+05:30`)}`}
+              </div>
+              <div className="text-xs text-ink-muted">
+                {slotsOpen ? "Click any slot below to fill the start time" : "Expand to view open slots and select one in a click"}
+              </div>
+            </div>
+            <span className="text-xs font-medium text-ink-muted">{slotsOpen ? "Hide ▲" : "Show ▼"}</span>
+          </button>
+
+          {slotsOpen && (
+            <div className="border-t border-line px-5 pb-5 pt-4">
+              {checking && !availability && (
+                <p className="rounded-[12px] bg-cream/60 p-4 text-xs text-ink-muted">Loading available slots…</p>
+              )}
+              {!checking && !availability && (
+                <p className="rounded-[12px] bg-cream/60 p-4 text-xs leading-relaxed text-ink-muted">
+                  Choose a learner and date to view available slots.
+                </p>
+              )}
+              {availability?.blocked_reason && (
+                <p className="mb-3 rounded-[12px] bg-rose p-3 text-xs font-medium text-ink">
+                  <code>{availability.blocked_reason}</code>
+                </p>
+              )}
+              {availability && availability.slots.length === 0 && !availability.blocked_reason && (
+                <p className="rounded-[12px] bg-butter p-3 text-xs text-ink">No free slots available on this date.</p>
+              )}
+              {availability && availability.slots.length > 0 && (
+                <div className="grid max-h-[420px] grid-cols-3 gap-2 overflow-y-auto pr-1 sm:grid-cols-4">
+                  {availability.slots.map((s) => {
+                    const t = istTime(s.starts_at);
+                    const isSelected = t === time;
+                    return (
+                      <button
+                        type="button"
+                        key={s.starts_at}
+                        title={`${s.instructor.name} · ${s.vehicle.registration_number}${s.note ? ` · ${s.note}` : ""}`}
+                        onClick={() => {
+                          setTime(t);
+                          setInstructorId("");
+                          setVehicleId("");
+                        }}
+                        className={`rounded-[12px] border px-2.5 py-2 text-xs transition-colors ${
+                          isSelected
+                            ? "border-primary bg-primary text-white"
+                            : s.note
+                              ? "border-transparent bg-butter text-ink hover:opacity-90"
+                              : "border-line bg-cream/50 text-ink hover:bg-cream-dark"
+                        }`}
+                      >
+                        <div className="font-semibold">{t}</div>
+                        <div className={`truncate text-[10px] ${isSelected ? "text-white/85" : "text-ink-muted"}`}>
+                          {s.instructor.name.split(" ")[0]}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           )}
-          {availability?.blocked_reason && (
-            <p className="mb-3 rounded-[12px] bg-rose p-3 text-xs font-medium text-ink">
-              <code>{availability.blocked_reason}</code>
-            </p>
-          )}
-          {availability && availability.slots.length === 0 && !availability.blocked_reason && (
-            <p className="rounded-[12px] bg-butter p-3 text-xs text-ink">No free slots available on this date.</p>
-          )}
-          <div className="grid max-h-[520px] grid-cols-3 gap-2 overflow-y-auto pr-1">
-            {availability?.slots.map((s) => {
-              const t = istTime(s.starts_at);
-              const isSelected = t === time;
-              return (
-                <button
-                  type="button"
-                  key={s.starts_at}
-                  title={`${s.instructor.name} · ${s.vehicle.registration_number}${s.note ? ` · ${s.note}` : ""}`}
-                  onClick={() => {
-                    setTime(t);
-                    setInstructorId("");
-                    setVehicleId("");
-                  }}
-                  className={`rounded-[12px] border px-2 py-2 text-xs transition-colors ${
-                    isSelected
-                      ? "border-primary bg-primary text-white"
-                      : s.note
-                        ? "border-transparent bg-butter text-ink hover:opacity-90"
-                        : "border-line bg-cream/50 text-ink hover:bg-cream-dark"
-                  }`}
-                >
-                  <div className="font-semibold">{t}</div>
-                  <div className={`truncate text-[10px] ${isSelected ? "text-white/85" : "text-ink-muted"}`}>
-                    {s.instructor.name.split(" ")[0]}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </aside>
+        </section>
       </div>
     </div>
   );
