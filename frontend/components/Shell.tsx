@@ -98,7 +98,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   return (
     <div className="ln-bg min-h-screen text-ink">
       <div className="mx-auto max-w-7xl px-3 pt-3 sm:px-6 sm:pt-5">
-        <header className="ln-glass rounded-[28px] px-4 py-3 sm:px-6">
+        <header className="ln-glass relative z-40 rounded-[28px] px-4 py-3 sm:px-6">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-5">
               <Link href="/timetable" className="flex items-center gap-2.5 text-lg font-bold tracking-tight text-ink">
