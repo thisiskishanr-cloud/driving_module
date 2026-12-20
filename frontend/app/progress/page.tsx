@@ -256,7 +256,7 @@ function ReadinessPanel({ r, attempts }: { r: Readiness; attempts: ProgressSumma
           </li>
         ))}
       </ul>
-      <details className="rounded-[14px] bg-cream p-3 text-xs" open>
+      <details className="rounded-[14px] bg-cream p-3 text-xs">
         <summary className="cursor-pointer font-semibold text-ink">How this was computed ({r.formula_version})</summary>
         <p className="mt-1 text-ink-muted">{r.formula}</p>
         <table className="mt-2 w-full text-ink">
