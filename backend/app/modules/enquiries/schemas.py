@@ -158,6 +158,8 @@ class EnquiryConvertOut(OutSchema):
     created_learner: bool
     created_enrollment: bool
     documents: list[DocumentOut]
+    login_email: str | None = None
+    temp_password: str | None = None
 
 
 class BookTrialOut(OutSchema):

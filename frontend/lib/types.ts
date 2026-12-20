@@ -182,6 +182,8 @@ export interface EnquiryConvertResult {
   created_learner: boolean;
   created_enrollment: boolean;
   documents: LearnerDocument[];
+  login_email?: string | null;
+  temp_password?: string | null;
 }
 
 export type LessonType = "on_road" | "theory" | "simulator" | "driving_test";

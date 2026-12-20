@@ -82,6 +82,8 @@ export default function EnquiriesPage() {
   const [trialVehicleId, setTrialVehicleId] = useState("");
   const [convertTarget, setConvertTarget] = useState<Enquiry | null>(null);
   const [convertDob, setConvertDob] = useState("");
+  const [createdCreds, setCreatedCreds] = useState<{ name: string; email: string; password: string } | null>(null);
+  const [copiedCreds, setCopiedCreds] = useState(false);
 
   const loadAll = useCallback(async () => {
     try {
@@ -267,6 +269,10 @@ export default function EnquiriesPage() {
       setConvertTarget(null);
       setConvertDob("");
       setDocsByLearner((prev) => ({ ...prev, [res.learner_id]: res.documents }));
+      if (res.login_email && res.temp_password) {
+        setCreatedCreds({ name: enquiry.name, email: res.login_email, password: res.temp_password });
+        setCopiedCreds(false);
+      }
       await loadAll();
     } catch (err) {
       setError(err);
@@ -778,6 +784,50 @@ export default function EnquiriesPage() {
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {createdCreds && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4 backdrop-blur-[1px]">
+          <div className="w-full max-w-md space-y-4 rounded-[20px] border border-line bg-card p-6 shadow-float">
+            <div>
+              <h2 className="text-lg font-semibold text-ink">Learner account created</h2>
+              <p className="mt-1 text-xs text-ink-muted">
+                Share these sign-in details with <span className="font-semibold text-ink">{createdCreds.name}</span> so they can log in to FirstGear.
+              </p>
+            </div>
+            <div className="divide-y divide-line rounded-[14px] border border-line bg-mist/60 text-sm">
+              <div className="flex items-center justify-between gap-3 px-4 py-3">
+                <span className="text-xs font-medium text-ink-muted">Email / username</span>
+                <code className="font-mono text-xs font-semibold text-ink">{createdCreds.email}</code>
+              </div>
+              <div className="flex items-center justify-between gap-3 px-4 py-3">
+                <span className="text-xs font-medium text-ink-muted">Password</span>
+                <code className="font-mono text-xs font-semibold text-ink">{createdCreds.password}</code>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard?.writeText(
+                    `FirstGear Login\nEmail: ${createdCreds.email}\nPassword: ${createdCreds.password}`,
+                  );
+                  setCopiedCreds(true);
+                }}
+                className="rounded-[12px] border border-line bg-cream px-4 py-2 text-sm font-medium text-ink hover:bg-cream-dark"
+              >
+                {copiedCreds ? "Copied" : "Copy credentials"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setCreatedCreds(null)}
+                className="rounded-[12px] bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover"
+              >
+                Done
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

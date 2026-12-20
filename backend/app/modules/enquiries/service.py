@@ -2,14 +2,18 @@
 from __future__ import annotations
 
 import re
+import secrets
 import uuid
 from datetime import date
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
+from app.core import users
 from app.core.context import Context
 from app.core.errors import Conflict, NotFound, RuleViolation, translate_integrity_error
+from app.core.models import User
+from app.core.principal import Role
 from app.core.timeutil import ist_date
 from app.modules.courses import service as courses
 from app.modules.courses.models import Course, Enrollment
@@ -332,9 +336,48 @@ def _ensure_learner_documents(ctx: Context, learner_id: uuid.UUID) -> list[Learn
     return [by_type[dt] for dt in DOC_TYPES]
 
 
+def _ensure_learner_login(ctx: Context, learner: Learner) -> tuple[str | None, str | None]:
+    """Create a learner User account if missing and return (login_email, temp_password)."""
+    if learner.user_id is not None:
+        user = ctx.db.get(User, learner.user_id)
+        return (user.email if user else learner.email), None
+
+    def _email_taken(addr: str) -> bool:
+        return bool(
+            ctx.db.scalar(
+                select(func.count())
+                .select_from(User)
+                .where(User.email == addr)
+                .execution_options(include_deleted=True, all_branches=True)
+            )
+        )
+
+    candidate = learner.email.strip().lower() if learner.email else ""
+    if not candidate or _email_taken(candidate):
+        slug = re.sub(r"[^a-z0-9]+", "", learner.full_name.lower())[:12] or "learner"
+        last4 = re.sub(r"\D", "", learner.phone)[-4:] or "0000"
+        candidate = f"{slug}.{last4}@learner.in"
+        if _email_taken(candidate):
+            candidate = f"{slug}.{last4}.{secrets.token_hex(2)}@learner.in"
+
+    temp_password = f"FG-{secrets.token_hex(3).upper()}"
+    user = users.create_user(
+        ctx,
+        email=candidate,
+        full_name=learner.full_name,
+        password=temp_password,
+        role=Role.learner,
+    )
+    learner.user_id = user.id
+    if not learner.email:
+        learner.email = candidate
+    ctx.db.flush()
+    return candidate, temp_password
+
+
 def convert_to_learner(
     ctx: Context, enquiry_id: uuid.UUID, data: ConvertEnquiryIn | None = None
-) -> tuple[Enquiry, Learner, Enrollment, bool, bool, list[LearnerDocument]]:
+) -> tuple[Enquiry, Learner, Enrollment, bool, bool, list[LearnerDocument], str | None, str | None]:
     ctx.require("enquiries.write")
     data = data or ConvertEnquiryIn()
     enquiry = get_enquiry(ctx, enquiry_id, for_update=True)
@@ -344,7 +387,8 @@ def convert_to_learner(
         learner = learners.get_learner(ctx, enquiry.learner_id)
         enrollment = courses.get_enrollment(ctx, enquiry.enrollment_id)
         docs = _ensure_learner_documents(ctx, learner.id)
-        return enquiry, learner, enrollment, False, False, docs
+        login_email, temp_password = _ensure_learner_login(ctx, learner)
+        return enquiry, learner, enrollment, False, False, docs, login_email, temp_password
 
     if enquiry.status not in ("contacted", "trial_booked"):
         raise RuleViolation(
@@ -381,6 +425,8 @@ def convert_to_learner(
         learner.date_of_birth = dob
         ctx.db.flush()
 
+    login_email, temp_password = _ensure_learner_login(ctx, learner)
+
     enrollment = ctx.db.scalar(
         select(Enrollment).where(
             Enrollment.learner_id == learner.id,
@@ -411,7 +457,7 @@ def convert_to_learner(
             course_id=enquiry.course_id,
         )
     )
-    return enquiry, learner, enrollment, created_learner, created_enrollment, docs
+    return enquiry, learner, enrollment, created_learner, created_enrollment, docs, login_email, temp_password
 
 
 def list_learner_documents(ctx: Context, learner_id: uuid.UUID) -> list[LearnerDocument]:

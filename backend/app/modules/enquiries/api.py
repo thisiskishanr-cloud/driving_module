@@ -80,8 +80,8 @@ def convert_to_learner(
     body: ConvertEnquiryIn = Body(default_factory=ConvertEnquiryIn),
     ctx: Context = Depends(get_ctx),
 ):
-    enquiry, learner, enrollment, created_learner, created_enrollment, docs = service.convert_to_learner(
-        ctx, enquiry_id, body
+    enquiry, learner, enrollment, created_learner, created_enrollment, docs, login_email, temp_password = (
+        service.convert_to_learner(ctx, enquiry_id, body)
     )
     return EnquiryConvertOut(
         enquiry=EnquiryOut.model_validate(enquiry),
@@ -90,6 +90,8 @@ def convert_to_learner(
         created_learner=created_learner,
         created_enrollment=created_enrollment,
         documents=[DocumentOut.model_validate(d) for d in docs],
+        login_email=login_email,
+        temp_password=temp_password,
     )
 
 
