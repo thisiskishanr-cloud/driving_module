@@ -317,6 +317,9 @@ def book_lesson(ctx: Context, data: BookLessonIn, *, trial: bool = False) -> tup
     enrollment = courses.get_enrollment(ctx, data.enrollment_id, for_update=True)
     if enrollment.status != "active":
         raise RuleViolation("ENROLLMENT_NOT_ACTIVE", f"Enrollment is {enrollment.status}.")
+    learners.validate_age_eligibility(
+        enrollment.learner.date_of_birth, ist_date(ctx.now), vehicle_type=enrollment.course.vehicle_type
+    )
 
     starts_at = to_utc(data.starts_at)
     if v := rules.check_start(starts_at, ctx.now):
@@ -502,6 +505,9 @@ def reserve_test_slot(ctx: Context, *, enrollment_id: uuid.UUID, starts_at: date
     enrollment = courses.get_enrollment(ctx, enrollment_id, for_update=True)
     if enrollment.status != "active":
         raise RuleViolation("ENROLLMENT_NOT_ACTIVE", f"Enrollment is {enrollment.status}.")
+    learners.validate_age_eligibility(
+        enrollment.learner.date_of_birth, ist_date(ctx.now), vehicle_type=enrollment.course.vehicle_type
+    )
     starts_at = to_utc(starts_at)
     if v := rules.check_start(starts_at, ctx.now):
         raise v.error()

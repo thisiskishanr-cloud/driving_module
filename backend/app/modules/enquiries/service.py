@@ -40,18 +40,8 @@ ALLOWED_TRANSITIONS: dict[str, set[str]] = {
     "lost": set(),
 }
 
-MIN_AGE_BY_VEHICLE_TYPE: dict[str, int] = {
-    "car": 18,
-    "two_wheeler": 16,
-}
-
-
 def normalize_phone(raw: str) -> str:
     return re.sub(r"[\s-]+", "", raw.strip())
-
-
-def _age_on(dob: date, on_day: date) -> int:
-    return on_day.year - dob.year - ((on_day.month, on_day.day) < (dob.month, dob.day))
 
 
 def _visible(ctx: Context):
@@ -96,6 +86,7 @@ def create_enquiry(ctx: Context, data: EnquiryCreate) -> Enquiry:
     course = courses.get_course(ctx, data.course_id)
     if not course.is_active:
         raise RuleViolation("COURSE_INACTIVE", "This course is not open for enquiries.")
+    learners.validate_age_eligibility(data.date_of_birth, ist_date(ctx.now), vehicle_type=course.vehicle_type)
 
     phone = normalize_phone(data.phone)
     existing = ctx.db.scalar(
@@ -143,6 +134,9 @@ def update_enquiry(ctx: Context, enquiry_id: uuid.UUID, data: EnquiryUpdate) -> 
     for k, v in data.model_dump(exclude_unset=True).items():
         setattr(enquiry, k, v)
     ctx.db.flush()
+    learners.validate_age_eligibility(
+        enquiry.date_of_birth, ist_date(ctx.now), vehicle_type=enquiry.course.vehicle_type
+    )
     return enquiry
 
 
@@ -283,6 +277,11 @@ def book_trial(ctx: Context, enquiry_id: uuid.UUID, data: BookTrialIn) -> tuple[
         )
 
     learner, _ = _find_or_create_learner(ctx, enquiry)
+    learners.validate_age_eligibility(
+        enquiry.date_of_birth or learner.date_of_birth,
+        ist_date(ctx.now),
+        vehicle_type=enquiry.course.vehicle_type,
+    )
     trial_course = _get_or_create_trial_course(ctx, enquiry.course)
     trial_enrollment = ctx.db.scalar(
         select(Enrollment).where(
@@ -375,15 +374,7 @@ def convert_to_learner(
             "Date of birth is required to validate age eligibility for enrollment.",
         )
 
-    min_age = MIN_AGE_BY_VEHICLE_TYPE[enquiry.course.vehicle_type]
-    age = _age_on(dob, ist_date(ctx.now))
-    if age < min_age:
-        raise RuleViolation(
-            "UNDER_AGE_FOR_COURSE",
-            f"Learner must be at least {min_age} years old for "
-            f"{enquiry.course.vehicle_type.replace('_', '-')} courses.",
-            details={"age": age, "min_age": min_age, "vehicle_type": enquiry.course.vehicle_type},
-        )
+    learners.validate_age_eligibility(dob, ist_date(ctx.now), vehicle_type=enquiry.course.vehicle_type)
 
     learner, created_learner = _find_or_create_learner(ctx, enquiry)
     if learner.date_of_birth is None:

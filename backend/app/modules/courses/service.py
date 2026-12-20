@@ -14,6 +14,7 @@ from sqlalchemy import func, select
 from app.core.context import Context
 from app.core.errors import Conflict, NotFound, RuleViolation
 from app.core.principal import Role
+from app.core.timeutil import ist_date
 from app.modules.courses.models import Course, Enrollment
 from app.modules.courses.schemas import CourseCreate, CourseUpdate, EnrollmentCreate
 from app.modules.learners import service as learners
@@ -89,6 +90,7 @@ def enroll(ctx: Context, data: EnrollmentCreate) -> Enrollment:
     course = get_course(ctx, data.course_id)
     if not course.is_active:
         raise RuleViolation("COURSE_INACTIVE", "This course is not open for enrollment.")
+    learners.validate_age_eligibility(learner.date_of_birth, ist_date(ctx.now), vehicle_type=course.vehicle_type)
     already = ctx.db.scalar(select(func.count()).select_from(Enrollment).where(
         Enrollment.learner_id == learner.id, Enrollment.course_id == course.id, Enrollment.status == "active"))
     if already:
