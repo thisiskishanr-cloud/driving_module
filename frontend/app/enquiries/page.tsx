@@ -59,6 +59,7 @@ export default function EnquiriesPage() {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [source, setSource] = useState<EnquirySource>("whatsapp");
+  const [hasLicence, setHasLicence] = useState<"no" | "yes">("no");
   const [courseId, setCourseId] = useState("");
   const [preferredTime, setPreferredTime] = useState("");
   const [pickupNeeded, setPickupNeeded] = useState(false);
@@ -94,7 +95,10 @@ export default function EnquiriesPage() {
       setCourses(courseRes);
       setInstructors(instrRes);
       setVehicles(vehRes);
-      if (!courseId && courseRes.length > 0) setCourseId(courseRes[0].id);
+      if (!courseId && courseRes.length > 0) {
+        const first = courseRes.find((c) => c.code !== "REFRESHER") ?? courseRes[0];
+        setCourseId(first.id);
+      }
 
       const enrolledLearners = enqRes.items
         .filter((e) => e.status === "enrolled" && e.learner_id)
@@ -132,6 +136,9 @@ export default function EnquiriesPage() {
     setName("");
     setPhone("");
     setSource("whatsapp");
+    setHasLicence("no");
+    const first = courses.find((c) => c.code !== "REFRESHER") ?? courses[0];
+    setCourseId(first?.id ?? "");
     setPreferredTime("");
     setPickupNeeded(false);
     setPickupAddress("");
@@ -304,6 +311,22 @@ export default function EnquiriesPage() {
     handleTransition(item.id, targetStatus);
   }
 
+  const eligibleCourses = courses.filter((c) =>
+    hasLicence === "yes" ? c.code === "REFRESHER" || c.billing_mode === "per_lesson" : c.code !== "REFRESHER",
+  );
+  const visibleCourses = eligibleCourses.length > 0 ? eligibleCourses : courses;
+
+  function onLicenceChange(val: "no" | "yes") {
+    setHasLicence(val);
+    const next = courses.filter((c) =>
+      val === "yes" ? c.code === "REFRESHER" || c.billing_mode === "per_lesson" : c.code !== "REFRESHER",
+    );
+    const pool = next.length > 0 ? next : courses;
+    if (!pool.some((c) => c.id === courseId)) {
+      setCourseId(pool[0]?.id ?? "");
+    }
+  }
+
   const inputCls =
     "mt-1.5 w-full rounded-[12px] border border-line bg-cream/40 px-3 py-2 text-sm text-ink focus:border-primary focus:bg-card focus:outline-none";
   const labelCls = "block text-xs font-medium text-ink-muted";
@@ -369,9 +392,20 @@ export default function EnquiriesPage() {
             </select>
           </div>
           <div>
+            <label className={labelCls}>Has driving licence? *</label>
+            <select
+              value={hasLicence}
+              onChange={(e) => onLicenceChange(e.target.value as "no" | "yes")}
+              className={inputCls}
+            >
+              <option value="no">No — new learner / needs licence</option>
+              <option value="yes">Yes — already has a licence</option>
+            </select>
+          </div>
+          <div>
             <label className={labelCls}>Course interest *</label>
             <select required value={courseId} onChange={(e) => setCourseId(e.target.value)} className={inputCls}>
-              {courses.map((c) => (
+              {visibleCourses.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name} ({c.price_display})
                 </option>
