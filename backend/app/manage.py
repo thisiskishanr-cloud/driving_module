@@ -46,8 +46,13 @@ def redundant_version_rows(cfg: Config, rows: set[str]) -> set[str]:
     revmap = ScriptDirectory.from_config(cfg).revision_map
     redundant = set()
     for row in rows:
+        try:
+            revs = revmap.get_revisions(row)
+        except Exception:
+            redundant.add(row)
+            continue
         ancestors = {r.revision for r in revmap._get_ancestor_nodes(
-            revmap.get_revisions(row), include_dependencies=True)} - {row}
+            revs, include_dependencies=True)} - {row}
         redundant |= ancestors & rows
     return redundant
 

@@ -28,9 +28,17 @@ async def app(scope, receive, send):
     if scope.get("type") == "http":
         try:
             _bootstrap()
-        except Exception:
+        except Exception as exc:
             log.exception("bootstrap failed")
-            raise
+            import json
+            body = json.dumps({"error": {"code": "BOOTSTRAP_ERROR", "message": f"{type(exc).__name__}: {exc}"}}).encode()
+            await send({
+                "type": "http.response.start",
+                "status": 500,
+                "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())],
+            })
+            await send({"type": "http.response.body", "body": body})
+            return
     await _fastapi(scope, receive, send)
     if scope.get("type") == "http":
         try:
