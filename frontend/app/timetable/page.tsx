@@ -96,7 +96,7 @@ export default function TimetablePage() {
     <div className="space-y-5">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+          <div className="text-xs font-medium text-ink-muted">
             Daily timetable · {istDate(`${day}T12:00:00+05:30`)}
           </div>
           <h1 className="mt-1 text-[28px] font-semibold leading-tight tracking-tight text-ink sm:text-[32px]">
@@ -114,7 +114,7 @@ export default function TimetablePage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center rounded-[12px] bg-card p-1 shadow-soft">
+          <div className="flex items-center rounded-[12px] border border-line bg-card p-1">
             <button
               type="button"
               aria-label="Previous day"
@@ -141,12 +141,12 @@ export default function TimetablePage() {
           </div>
           <button
             type="button"
-            className="rounded-[12px] bg-butter px-3.5 py-2 text-xs font-semibold text-ink shadow-soft transition-colors hover:bg-accent/30"
+            className="rounded-[12px] bg-butter px-3.5 py-2 text-xs font-semibold text-ink transition-colors hover:bg-accent/30"
             onClick={() => setDay(istToday())}
           >
             Today
           </button>
-          <label className="flex items-center gap-2 rounded-[12px] bg-card px-3 py-2 text-xs font-medium text-ink-muted shadow-soft">
+          <label className="flex items-center gap-2 rounded-[12px] border border-line bg-card px-3 py-2 text-xs font-medium text-ink-muted">
             <input
               type="checkbox"
               checked={showCancelled}
@@ -158,7 +158,7 @@ export default function TimetablePage() {
           <button
             type="button"
             onClick={load}
-            className="rounded-[12px] bg-primary px-3.5 py-2 text-xs font-semibold text-white shadow-soft transition-colors hover:bg-primary-hover"
+            className="rounded-[12px] bg-primary px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-primary-hover"
           >
             {loading ? "Loading…" : "Refresh"}
           </button>
@@ -170,7 +170,7 @@ export default function TimetablePage() {
       <WaitlistStrip entries={waitlist} learner={me?.role === "learner"} onChanged={load} />
 
       <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
-        <div className="min-w-0 flex-1 overflow-x-auto rounded-[20px] bg-card p-3 shadow-soft sm:p-4">
+        <div className="min-w-0 flex-1 overflow-x-auto rounded-[20px] border border-line bg-card p-3 sm:p-4">
           <div className="flex min-w-max">
             <div className="w-14 shrink-0 border-r border-line">
               <div className="h-14 border-b border-line" />
@@ -237,11 +237,10 @@ export default function TimetablePage() {
           {selected ? (
             <LessonPanel lesson={selected} onChanged={load} onClose={() => setSelected(null)} />
           ) : (
-            <div className="rounded-[20px] border border-dashed border-line bg-card/60 p-5 text-sm text-ink-muted">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Lesson details</div>
+            <div className="rounded-[20px] border border-line bg-card p-5 text-sm text-ink-muted">
+              <div className="text-xs font-semibold text-ink">Lesson details</div>
               <p className="mt-1.5">
-                {visible.length} lesson{visible.length === 1 ? "" : "s"} shown. Select any block on the grid to{" "}
-                {me?.role === "owner" ? "inspect." : "inspect or update."}
+                {visible.length} lesson{visible.length === 1 ? "" : "s"} shown. Select any block on the grid to inspect or update.
               </p>
             </div>
           )}
@@ -273,9 +272,9 @@ function WaitlistStrip({ entries, learner, onChanged }: { entries: WaitlistEntry
   }
 
   return (
-    <section aria-label="Waitlist" className="rounded-[20px] bg-card p-4 shadow-soft">
+    <section aria-label="Waitlist" className="rounded-[20px] border border-line bg-card p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+        <div className="text-xs font-semibold text-ink">
           {learner ? "Your waitlisted slots" : "Waitlist for full slots"}
         </div>
         <span className="text-[11px] text-ink-muted">A freed slot is offered to the first eligible learner in line.</span>
@@ -365,7 +364,7 @@ function Legend() {
   return (
     <div className="flex flex-wrap gap-2 text-xs text-ink-muted">
       {items.map((item) => (
-        <span key={item.label} className="inline-flex items-center gap-1.5 rounded-full bg-card px-2.5 py-1 shadow-soft">
+        <span key={item.label} className="inline-flex items-center gap-1.5 rounded-full border border-line bg-card px-2.5 py-1">
           <span className={`inline-block h-3 w-3 rounded-full border ${item.cls}`} />
           <span>{item.label}</span>
         </span>
@@ -426,8 +425,8 @@ function LessonPanel({ lesson, onChanged, onClose }: { lesson: Lesson; onChanged
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const role = me?.role;
-  const canCancel = role === "office" || role === "learner";
-  const canClose = role === "office" || role === "instructor";
+  const canCancel = role === "owner" || role === "office" || role === "learner";
+  const canClose = role === "owner" || role === "office" || role === "instructor";
   const cd = lesson.countdown;
 
   async function act(path: string, body: object = {}) {
@@ -444,17 +443,17 @@ function LessonPanel({ lesson, onChanged, onClose }: { lesson: Lesson; onChanged
   }
 
   return (
-    <div className="space-y-4 rounded-[20px] bg-card p-5 text-sm shadow-soft">
+    <div className="space-y-4 rounded-[20px] border border-line bg-card p-5 text-sm">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Lesson</div>
+          <div className="text-xs font-medium text-ink-muted">Lesson</div>
           <div className="mt-0.5 text-lg font-semibold text-ink">{lesson.learner.name}</div>
           <div className="text-xs text-ink-muted">{lesson.course.name}</div>
         </div>
         <button
           type="button"
           onClick={onClose}
-          className="rounded-full p-1.5 text-ink-muted hover:bg-cream hover:text-ink"
+          className="rounded-[10px] p-1.5 text-ink-muted hover:bg-cream hover:text-ink"
           aria-label="Close lesson details"
         >
           ✕

@@ -111,7 +111,7 @@ export default function LearnerHomePage() {
   if (!me) return null;
   if (me.role !== "learner") {
     return (
-      <div className="rounded-[20px] bg-card p-6 text-sm text-ink-muted shadow-soft">
+      <div className="rounded-[20px] border border-line bg-card p-6 text-sm text-ink-muted">
         This page is the learner dashboard. Staff can use the{" "}
         <Link className="font-semibold text-primary underline" href="/timetable">
           timetable

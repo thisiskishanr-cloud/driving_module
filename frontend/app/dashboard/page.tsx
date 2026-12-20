@@ -46,7 +46,7 @@ export default function DashboardPage() {
   if (!me) return null;
   if (me.role !== "owner") {
     return (
-      <div className="rounded-[20px] bg-card p-6 text-sm text-ink-muted shadow-soft">
+      <div className="rounded-[20px] border border-line bg-card p-6 text-sm text-ink-muted">
         The owner dashboard is restricted to the school owner.
       </div>
     );
@@ -58,20 +58,20 @@ export default function DashboardPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-            Owner analytics · {dash ? `${dash.period_start_ist} to ${dash.period_end_ist} IST` : "IST boundaries"}
-          </div>
-          <h1 className="mt-1 text-[28px] font-semibold leading-tight tracking-tight text-ink sm:text-[32px]">
+          <h1 className="text-[28px] font-semibold leading-tight tracking-tight text-ink sm:text-[32px]">
             School dashboard
           </h1>
+          <p className="mt-1 text-xs font-medium text-ink-muted">
+            {dash ? `${dash.period_start_ist} to ${dash.period_end_ist} IST` : "IST boundaries"}
+          </p>
         </div>
-        <div className="flex items-center gap-1 rounded-full bg-card p-1 shadow-soft">
+        <div className="flex items-center gap-1 rounded-[12px] border border-line bg-card p-1">
           {(["today", "week", "month"] as const).map((p) => (
             <button
               key={p}
               type="button"
               onClick={() => setPeriod(p)}
-              className={`rounded-full px-4 py-1.5 text-xs font-semibold capitalize transition-colors ${
+              className={`rounded-[8px] px-4 py-1.5 text-xs font-semibold capitalize transition-colors ${
                 period === p ? "bg-primary text-white" : "text-ink-muted hover:text-ink"
               }`}
             >
@@ -84,7 +84,7 @@ export default function DashboardPage() {
       <ErrorBox error={error} />
 
       {loading && !dash ? (
-        <div className="rounded-[20px] bg-card p-8 text-center text-sm text-ink-muted shadow-soft">
+        <div className="rounded-[20px] border border-line bg-card p-8 text-center text-sm text-ink-muted">
           Loading dashboard…
         </div>
       ) : (
@@ -130,10 +130,10 @@ export default function DashboardPage() {
             </div>
 
             <div className="grid gap-5 lg:grid-cols-2">
-              <div className="rounded-[20px] bg-card p-6 shadow-soft">
+              <div className="rounded-[20px] border border-line bg-card p-6">
                 <div className="mb-4">
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Teal &amp; amber · excl. govt fees</div>
-                  <h2 className="mt-0.5 text-base font-semibold text-ink">Income by course</h2>
+                  <h2 className="text-base font-semibold text-ink">Income by course</h2>
+                  <p className="mt-0.5 text-xs text-ink-muted">Excludes government licence fees</p>
                 </div>
                 {dash.income_by_course.length === 0 ? (
                   <p className="rounded-[14px] bg-cream/60 p-4 text-xs text-ink-muted">No course revenue recorded in this period.</p>
@@ -163,14 +163,14 @@ export default function DashboardPage() {
                 )}
               </div>
 
-              <div className="rounded-[20px] bg-card p-6 shadow-soft">
+              <div className="rounded-[20px] border border-line bg-card p-6">
                 <div className="mb-4">
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Traceable to lesson IDs</div>
-                  <h2 className="mt-0.5 text-base font-semibold text-ink">Instructor pay summary (all completed)</h2>
+                  <h2 className="text-base font-semibold text-ink">Instructor pay summary (all completed)</h2>
+                  <p className="mt-0.5 text-xs text-ink-muted">Traceable to lesson IDs</p>
                 </div>
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
-                    <thead className="border-b border-line text-left text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                    <thead className="border-b border-line text-left text-xs font-medium text-ink-muted">
                       <tr>
                         <th className="py-2 pr-3">Instructor</th>
                         <th className="py-2 pr-3 text-right">Lessons</th>
@@ -201,10 +201,10 @@ export default function DashboardPage() {
 
 function StatCard({ label, value, hint, squareBg }: { label: string; value: string; hint: string; squareBg: string }) {
   return (
-    <div className="rounded-[20px] bg-card p-5 shadow-soft">
+    <div className="rounded-[20px] border border-line bg-card p-5">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">{label}</div>
+          <div className="text-xs font-medium text-ink-muted">{label}</div>
           <div className="mt-2 text-[32px] font-semibold leading-none tracking-tight tabular-nums text-ink">{value}</div>
         </div>
         <div aria-hidden="true" className={`h-10 w-10 shrink-0 rounded-[12px] ${squareBg}`} />

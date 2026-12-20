@@ -80,11 +80,11 @@ export function ReassignCard({
         <div className={`mt-3 grid gap-3 ${lists.length > 1 ? "sm:grid-cols-2" : ""}`}>
           {lists.map((list) => (
             <div key={list.kind}>
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">{list.title}</div>
-              <ul className="mt-1.5 space-y-1.5">
-                {list.items.length === 0 && <li className="text-xs text-ink-muted">No candidates of this type.</li>}
+              <div className="text-xs font-semibold text-ink-muted">{list.title}</div>
+              <ul className="mt-1.5 divide-y divide-line rounded-[12px] border border-line bg-card">
+                {list.items.length === 0 && <li className="px-3 py-2 text-xs text-ink-muted">No candidates of this type.</li>}
                 {list.items.map((c) => (
-                  <li key={c.id} className="flex items-center justify-between gap-2 rounded-[12px] bg-card px-3 py-2 shadow-soft">
+                  <li key={c.id} className="flex items-center justify-between gap-2 px-3 py-2">
                     <div className="min-w-0">
                       <div className={`truncate text-xs font-semibold ${c.ok ? "text-ink" : "text-ink-muted"}`}>{c.label}</div>
                       {!c.ok && (

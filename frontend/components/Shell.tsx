@@ -71,7 +71,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   if (loading || !me) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-cream p-6">
-        <div className="flex items-center gap-3 rounded-[20px] bg-card px-6 py-4 shadow-soft">
+        <div className="flex items-center gap-3 rounded-[20px] border border-line bg-card px-6 py-4">
           <BrandMark className="h-6 w-6 animate-spin" />
           <span className="text-sm font-medium text-ink-muted">Loading FirstGear…</span>
         </div>
@@ -128,7 +128,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <div className="flex items-center gap-2.5 text-sm">
               <div className="hidden items-center gap-2 sm:flex">
                 <span className="font-medium text-ink">{me.full_name}</span>
-                <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${ROLE_CHIP[me.role]}`}>
+                <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize ${ROLE_CHIP[me.role]}`}>
                   {me.role}
                 </span>
               </div>
@@ -189,7 +189,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
               <div className="mt-3 flex items-center justify-between border-t border-line pt-3">
                 <div className="flex items-center gap-2">
                   <span className="text-sm font-medium text-ink">{me.full_name}</span>
-                  <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${ROLE_CHIP[me.role]}`}>
+                  <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize ${ROLE_CHIP[me.role]}`}>
                     {me.role}
                   </span>
                 </div>

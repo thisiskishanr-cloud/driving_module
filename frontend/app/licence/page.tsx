@@ -52,7 +52,7 @@ export default function LicencePage() {
   if (me.role === "learner") return <MyLicence />;
   if (me.role === "instructor") {
     return (
-      <div className="rounded-[20px] bg-card p-6 text-sm text-ink-muted shadow-soft">
+      <div className="rounded-[20px] border border-line bg-card p-6 text-sm text-ink-muted">
         The licence pipeline is run by the office.
       </div>
     );
@@ -100,8 +100,7 @@ function Board() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">RTO workflow</div>
-          <h1 className="mt-1 text-[28px] font-semibold leading-tight tracking-tight text-ink sm:text-[32px]">
+          <h1 className="text-[28px] font-semibold leading-tight tracking-tight text-ink sm:text-[32px]">
             Licence pipeline
           </h1>
           <p className="mt-1 text-sm text-ink-muted">
@@ -112,14 +111,14 @@ function Board() {
           <button
             type="button"
             onClick={() => setShowNew((v) => !v)}
-            className="rounded-[12px] bg-primary px-4 py-2 text-sm font-semibold text-white shadow-soft transition-colors hover:bg-primary-hover"
+            className="rounded-[12px] bg-primary px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-primary-hover"
           >
             {showNew ? "Close" : "+ Open a case"}
           </button>
           <button
             type="button"
             onClick={runAlerts}
-            className="rounded-[12px] border border-line bg-card px-4 py-2 text-sm font-medium text-ink shadow-soft hover:bg-cream-dark"
+            className="rounded-[12px] border border-line bg-card px-4 py-2 text-sm font-medium text-ink hover:bg-cream-dark"
             title="Idempotent: re-running never double-sends"
           >
             Run expiry alerts
@@ -128,7 +127,7 @@ function Board() {
       </div>
 
       {jobResult && (
-        <div className="rounded-[20px] bg-mint px-4 py-3 text-sm font-medium text-ink shadow-soft">
+        <div className="rounded-[20px] border border-line bg-mint px-4 py-3 text-sm font-medium text-ink">
           {jobResult}
         </div>
       )}
@@ -151,7 +150,7 @@ function Board() {
               <section key={col.key} className="flex flex-col rounded-[20px] bg-cream-dark/55 p-2.5">
                 <header className={`mb-2.5 rounded-[14px] px-3 py-2.5 ${col.headerBg}`}>
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold uppercase tracking-wider text-ink">{col.label}</span>
+                    <span className="text-xs font-semibold text-ink">{col.label}</span>
                     <span className="rounded-full bg-card/80 px-2 py-0.5 text-xs font-semibold text-ink">{items.length}</span>
                   </div>
                   <div className="mt-0.5 text-[11px] text-ink-muted">{col.hint}</div>
@@ -161,7 +160,7 @@ function Board() {
                     <Card key={c.id} c={c} active={c.id === selected} onClick={() => setSelected(c.id)} />
                   ))}
                   {items.length === 0 && (
-                    <div className="rounded-[16px] border border-dashed border-line px-2 py-4 text-center text-xs text-ink-muted">
+                    <div className="rounded-[14px] border border-line bg-card/60 px-2 py-4 text-center text-xs text-ink-muted">
                       No cases
                     </div>
                   )}
@@ -174,8 +173,8 @@ function Board() {
           {current ? (
             <CasePanel c={current} onChanged={load} onClose={() => setSelected(null)} />
           ) : (
-            <div className="rounded-[20px] border border-dashed border-line bg-card/60 p-5 text-sm text-ink-muted">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Case details</div>
+            <div className="rounded-[20px] border border-line bg-card p-5 text-sm text-ink-muted">
+              <div className="text-xs font-semibold text-ink">Case details</div>
               <p className="mt-1.5">
                 Select a card to issue the LL, book the RTO test, record a result, or verify a pass.
               </p>
@@ -194,8 +193,8 @@ function Card({ c, active, onClick }: { c: LicenceCase; active: boolean; onClick
     <button
       type="button"
       onClick={onClick}
-      className={`w-full space-y-2 rounded-[16px] bg-card p-3.5 text-left text-xs shadow-soft transition-shadow ${
-        active ? "ring-2 ring-accent" : "hover:shadow-md"
+      className={`w-full space-y-2 rounded-[16px] border border-line bg-card p-3.5 text-left text-xs transition-colors ${
+        active ? "ring-2 ring-accent" : "hover:border-ink/30"
       }`}
     >
       <div className="flex items-start justify-between gap-1.5">
@@ -286,10 +285,10 @@ function CasePanel({ c, onChanged, onClose }: { c: LicenceCase; onChanged: () =>
   const awaiting = c.attempts.find((a) => a.result === "pass" && !a.verified_at);
 
   return (
-    <div className="space-y-4 rounded-[20px] bg-card p-5 text-sm shadow-soft">
+    <div className="space-y-4 rounded-[20px] border border-line bg-card p-5 text-sm">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Licence case</div>
+          <div className="text-xs font-medium text-ink-muted">Licence case</div>
           <div className="mt-0.5 text-lg font-semibold text-ink">{c.learner_name}</div>
           <div className="text-xs text-ink-muted">
             {c.course_name} · {c.vehicle_class.replace("_", "-")}
@@ -298,7 +297,7 @@ function CasePanel({ c, onChanged, onClose }: { c: LicenceCase; onChanged: () =>
         <button
           type="button"
           onClick={onClose}
-          className="rounded-full p-1.5 text-ink-muted hover:bg-cream hover:text-ink"
+          className="rounded-[10px] p-1.5 text-ink-muted hover:bg-cream hover:text-ink"
           aria-label="Close case details"
         >
           ✕
@@ -350,7 +349,7 @@ function CasePanel({ c, onChanged, onClose }: { c: LicenceCase; onChanged: () =>
       {c.status === "ll_applied" && (
         <Section title="Record issued learner's licence">
           <input placeholder="LL number" value={llNumber} onChange={(e) => setLlNumber(e.target.value)} className={inputCls} />
-          <label className="block text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+          <label className="block text-xs font-medium text-ink-muted">
             Issue date
             <input type="date" value={issueDate} max={istToday()} onChange={(e) => setIssueDate(e.target.value)} className={inputCls} />
           </label>
@@ -473,7 +472,7 @@ function CasePanel({ c, onChanged, onClose }: { c: LicenceCase; onChanged: () =>
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="space-y-2.5 border-t border-line pt-3">
-      <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">{title}</div>
+      <div className="text-xs font-semibold text-ink-muted">{title}</div>
       {children}
     </div>
   );
@@ -495,9 +494,9 @@ function NewCase({ onCreated, existing }: { onCreated: () => void; existing: Set
   }, [existing]);
 
   return (
-    <div className="flex flex-wrap items-end gap-3 rounded-[20px] bg-card p-5 text-sm shadow-soft">
+    <div className="flex flex-wrap items-end gap-3 rounded-[20px] border border-line bg-card p-5 text-sm">
       <label className="block flex-1 min-w-[200px]">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Learner &amp; course</span>
+        <span className="text-xs font-medium text-ink-muted">Learner &amp; course</span>
         <select value={enrollmentId} onChange={(e) => setEnrollmentId(e.target.value)} className={inputCls}>
           {enrollments.length === 0 && <option value="">Every enrollment already has a case</option>}
           {enrollments.map((e) => (
@@ -508,11 +507,11 @@ function NewCase({ onCreated, existing }: { onCreated: () => void; existing: Set
         </select>
       </label>
       <label className="block">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">LL applied on</span>
+        <span className="text-xs font-medium text-ink-muted">LL applied on</span>
         <input type="date" value={appliedOn} max={istToday()} onChange={(e) => setAppliedOn(e.target.value)} className={inputCls} />
       </label>
       <label className="block">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Application no. (optional)</span>
+        <span className="text-xs font-medium text-ink-muted">Application no. (optional)</span>
         <input value={appNo} onChange={(e) => setAppNo(e.target.value)} className={inputCls} />
       </label>
       <button
@@ -585,7 +584,6 @@ function MyLicence() {
           </svg>
         </span>
         <div>
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Learner portal</div>
           <h1 className="text-[26px] font-semibold leading-tight tracking-tight text-slate-900 sm:text-[32px]">
             My licence
           </h1>
@@ -642,12 +640,12 @@ function MyLicence() {
                     <div>
                       <div className="flex items-center gap-2">
                         <span className="h-1.5 w-1.5 rounded-full bg-racing" />
-                        <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-white/65">
+                        <span className="text-[11px] font-medium text-white/75">
                           FirstGear · Kerala RTO
                         </span>
                       </div>
-                      <div className="text-sm font-semibold tracking-wide text-white sm:text-base">
-                        {isDl ? "DRIVING LICENCE" : "LEARNER’S LICENCE"}
+                      <div className="text-sm font-semibold text-white sm:text-base">
+                        {isDl ? "Driving Licence" : "Learner’s Licence"}
                       </div>
                     </div>
                   </div>
@@ -679,16 +677,16 @@ function MyLicence() {
                     <div className="flex flex-row items-center gap-4 sm:flex-col sm:items-stretch sm:gap-3">
                       <div className="relative grid h-24 w-24 shrink-0 place-items-center overflow-hidden rounded-[18px] border border-neutral-200 bg-mist sm:h-40 sm:w-full">
                         <div className="flex flex-col items-center">
-                          <div className="grid h-12 w-12 place-items-center rounded-full bg-onyx text-sm font-bold tracking-wider text-white sm:h-14 sm:w-14 sm:text-base">
+                          <div className="grid h-12 w-12 place-items-center rounded-full bg-onyx text-sm font-bold text-white sm:h-14 sm:w-14 sm:text-base">
                             {initials || "FG"}
                           </div>
-                          <span className="mt-2 rounded-full bg-white px-2.5 py-0.5 font-mono text-[10px] font-semibold tracking-widest text-slate-600 shadow-xs">
+                          <span className="mt-2 rounded-[6px] border border-line bg-white px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-600">
                             {classCode}
                           </span>
                         </div>
                       </div>
                       <div className="min-w-0 sm:text-center">
-                        <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Holder</div>
+                        <div className="text-[11px] font-medium text-slate-400">Holder</div>
                         <div className="truncate text-sm font-semibold text-slate-900">{holderName}</div>
                         <div className="truncate text-xs text-slate-500">{c.course_name}</div>
                       </div>
@@ -698,30 +696,30 @@ function MyLicence() {
                     <div className="flex flex-col justify-between gap-5">
                       <div className="grid gap-4 sm:grid-cols-2">
                         <div className="sm:col-span-2">
-                          <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">
+                          <div className="text-[11px] font-medium text-slate-400">
                             {isDl ? "Driving Licence No." : "Learner’s Licence No."}
                           </div>
                           <div className="mt-0.5 font-mono text-[22px] font-bold tracking-tight text-slate-900 sm:text-[26px]">
-                            {c.dl_number ?? c.ll_number ?? "PENDING ISSUE"}
+                            {c.dl_number ?? c.ll_number ?? "Pending issue"}
                           </div>
                         </div>
 
                         <div>
-                          <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">Issue date</div>
+                          <div className="text-[11px] font-medium text-slate-400">Issue date</div>
                           <div className="mt-0.5 text-sm font-semibold text-slate-900">
                             {c.ll_issue_date ? fmtDate(c.ll_issue_date) : "—"}
                           </div>
                         </div>
 
                         <div>
-                          <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">Valid until</div>
+                          <div className="text-[11px] font-medium text-slate-400">Valid until</div>
                           <div className="mt-0.5 text-sm font-semibold text-slate-900">
                             {c.ll_expiry_date ? fmtDate(c.ll_expiry_date) : "—"}
                           </div>
                         </div>
 
                         <div>
-                          <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">
+                          <div className="text-[11px] font-medium text-slate-400">
                             Class of vehicle
                           </div>
                           <div className="mt-0.5 text-sm font-semibold text-slate-900">
@@ -730,7 +728,7 @@ function MyLicence() {
                         </div>
 
                         <div>
-                          <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">
+                          <div className="text-[11px] font-medium text-slate-400">
                             RTO test window
                           </div>
                           <div className="mt-0.5 text-sm font-semibold text-slate-900">
@@ -742,7 +740,7 @@ function MyLicence() {
                       {/* Bottom smart-card strip: latest test + barcode graphic */}
                       <div className="flex flex-wrap items-center justify-between gap-4 border-t border-neutral-200/80 pt-4">
                         <div className="min-w-0">
-                          <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">
+                          <div className="text-[11px] font-medium text-slate-400">
                             Latest RTO test
                           </div>
                           {last ? (
@@ -773,8 +771,8 @@ function MyLicence() {
               </section>
 
               {/* Milestone progress & actions below the licence card */}
-              <section className="ln-card space-y-4 rounded-[26px] p-5 sm:p-6">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Licence progress</div>
+              <section className="space-y-4 rounded-[26px] border border-line bg-white p-5 sm:p-6">
+                <div className="text-xs font-medium text-slate-500">Licence progress</div>
                 <div className="grid grid-cols-4 gap-2.5">
                   {STEPS.map((st, idx) => {
                     const done = idx < activeStep || c.column === "passed";

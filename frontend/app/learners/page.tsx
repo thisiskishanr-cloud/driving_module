@@ -1,10 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { ErrorBox } from "@/components/ErrorBox";
 import { api } from "@/lib/api";
-import { useAuth } from "@/lib/auth";
 import type { Enrollment, Learner, Page } from "@/lib/types";
 
 const AVATAR_BG = ["bg-mint", "bg-sky", "bg-lavender", "bg-butter", "bg-peach"];
@@ -16,7 +14,6 @@ function initials(name: string): string {
 }
 
 export default function LearnersPage() {
-  const { me } = useAuth();
   const [q, setQ] = useState("");
   const [learners, setLearners] = useState<Page<Learner> | null>(null);
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
@@ -48,8 +45,7 @@ export default function LearnersPage() {
     <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Directory</div>
-          <h1 className="mt-1 text-[28px] font-semibold leading-tight tracking-tight text-ink sm:text-[32px]">
+          <h1 className="text-[28px] font-semibold leading-tight tracking-tight text-ink sm:text-[32px]">
             Learners
           </h1>
         </div>
@@ -59,7 +55,7 @@ export default function LearnersPage() {
             aria-label="Search learners"
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            className="w-full rounded-[12px] border border-line bg-card px-3.5 py-2 text-sm text-ink shadow-soft placeholder:text-ink-muted/60 focus:border-primary focus:outline-none sm:w-72"
+            className="w-full rounded-[12px] border border-line bg-card px-3.5 py-2 text-sm text-ink placeholder:text-ink-muted/60 focus:border-primary focus:outline-none sm:w-72"
           />
           {learners && (
             <span className="rounded-full bg-butter px-3 py-1 text-xs font-semibold text-ink">
@@ -72,11 +68,11 @@ export default function LearnersPage() {
       <ErrorBox error={error} />
 
       {loading && !learners ? (
-        <div className="rounded-[20px] bg-card p-8 text-center text-sm text-ink-muted shadow-soft">
+        <div className="rounded-[20px] border border-line bg-card p-8 text-center text-sm text-ink-muted">
           Loading learners…
         </div>
       ) : learners && learners.items.length === 0 ? (
-        <div className="rounded-[20px] border border-dashed border-line bg-card/60 p-8 text-center text-sm text-ink-muted">
+        <div className="rounded-[20px] border border-line bg-card p-8 text-center text-sm text-ink-muted">
           No learners match your search.
         </div>
       ) : (
@@ -85,7 +81,7 @@ export default function LearnersPage() {
             const ens = byLearner.get(l.id) ?? [];
             const avatarBg = AVATAR_BG[idx % AVATAR_BG.length];
             return (
-              <article key={l.id} className="flex flex-col justify-between gap-4 rounded-[20px] bg-card p-5 shadow-soft">
+              <article key={l.id} className="flex flex-col justify-between gap-4 rounded-[20px] border border-line bg-card p-5">
                 <div className="space-y-3">
                   <div className="flex items-start gap-3">
                     <div
@@ -130,16 +126,6 @@ export default function LearnersPage() {
                         <Countdown e={e} />
                       </div>
                     ))
-                  )}
-                  {me?.role !== "owner" && (
-                    <div className="pt-1">
-                      <Link
-                        href={`/progress?learner=${l.id}`}
-                        className="inline-flex items-center rounded-[10px] border border-line bg-cream/60 px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-cream-dark"
-                      >
-                        {me?.role === "instructor" ? "Add / view progress report" : "View progress report"}
-                      </Link>
-                    </div>
                   )}
                 </div>
               </article>

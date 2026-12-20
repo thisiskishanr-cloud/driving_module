@@ -17,19 +17,6 @@ function fmtInr(paise: number): string {
 
 export default function MoneyPage() {
   const { me } = useAuth();
-  if (!me) return null;
-  if (me.role === "owner") {
-    return (
-      <div className="rounded-[20px] bg-card p-6 text-sm text-ink-muted shadow-soft">
-        Money management is not shown in the Owner view. Use the Dashboard for financial overview.
-      </div>
-    );
-  }
-  return <MoneyContent />;
-}
-
-function MoneyContent() {
-  const { me } = useAuth();
   const [bills, setBills] = useState<EnrollmentBill[]>([]);
   const [selectedId, setSelectedId] = useState<string>("");
   const [loading, setLoading] = useState(true);
@@ -56,7 +43,7 @@ function MoneyContent() {
   if (!me) return null;
   if (me.role === "instructor") {
     return (
-      <div className="rounded-[20px] bg-card p-6 text-sm text-ink-muted shadow-soft">
+      <div className="rounded-[20px] border border-line bg-card p-6 text-sm text-ink-muted">
         Learner billing and payments are managed by the office.
       </div>
     );
@@ -69,8 +56,7 @@ function MoneyContent() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Billing &amp; ledger</div>
-          <h1 className="mt-1 text-[28px] font-semibold leading-tight tracking-tight text-ink sm:text-[32px]">
+          <h1 className="text-[28px] font-semibold leading-tight tracking-tight text-ink sm:text-[32px]">
             {staff ? "Learner bills & payments" : "My fee statement"}
           </h1>
         </div>
@@ -79,7 +65,7 @@ function MoneyContent() {
             aria-label="Select enrollment bill"
             value={selectedId}
             onChange={(e) => setSelectedId(e.target.value)}
-            className="rounded-[12px] border border-line bg-card px-3.5 py-2 text-sm text-ink shadow-soft focus:border-primary focus:outline-none"
+            className="rounded-[12px] border border-line bg-card px-3.5 py-2 text-sm text-ink focus:border-primary focus:outline-none"
           >
             {bills.map((b) => (
               <option key={b.enrollment_id} value={b.enrollment_id}>
@@ -93,11 +79,11 @@ function MoneyContent() {
       <ErrorBox error={error} />
 
       {loading ? (
-        <div className="rounded-[20px] bg-card p-8 text-center text-sm text-ink-muted shadow-soft">
+        <div className="rounded-[20px] border border-line bg-card p-8 text-center text-sm text-ink-muted">
           Loading bills…
         </div>
       ) : !selected ? (
-        <div className="rounded-[20px] border border-dashed border-line bg-card/60 p-8 text-center text-sm text-ink-muted">
+        <div className="rounded-[20px] border border-line bg-card p-8 text-center text-sm text-ink-muted">
           No enrollments found.
         </div>
       ) : (
@@ -123,22 +109,22 @@ function MoneyContent() {
 function BillSummaryCards({ bill }: { bill: EnrollmentBill }) {
   return (
     <div className="grid gap-4 sm:grid-cols-3">
-      <div className="rounded-[20px] bg-card p-5 shadow-soft">
-        <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Total bill</div>
+      <div className="rounded-[20px] border border-line bg-card p-5">
+        <div className="text-xs font-medium text-ink-muted">Total bill</div>
         <div className="mt-1 text-[28px] font-semibold tabular-nums text-ink">{bill.bill_total_display}</div>
         <div className="mt-1 text-xs text-ink-muted">
           Incl. {fmtInr(bill.gst_total_paise)} GST · {fmtInr(bill.govt_fee_total_paise)} govt pass-through
         </div>
       </div>
-      <div className="rounded-[20px] bg-card p-5 shadow-soft">
-        <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Net paid</div>
+      <div className="rounded-[20px] border border-line bg-card p-5">
+        <div className="text-xs font-medium text-ink-muted">Net paid</div>
         <div className="mt-1 text-[28px] font-semibold tabular-nums text-primary">{bill.net_paid_display}</div>
         <div className="mt-1 text-xs text-ink-muted">
           {bill.refunded_total_paise > 0 ? `After ${fmtInr(bill.refunded_total_paise)} refunded` : "All receipts verified"}
         </div>
       </div>
-      <div className="rounded-[20px] bg-card p-5 shadow-soft">
-        <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Balance due</div>
+      <div className="rounded-[20px] border border-line bg-card p-5">
+        <div className="text-xs font-medium text-ink-muted">Balance due</div>
         <div className="mt-1 text-[28px] font-semibold tabular-nums text-ink">{bill.balance_due_display}</div>
         <div className="mt-1.5">
           <span
@@ -156,16 +142,16 @@ function BillSummaryCards({ bill }: { bill: EnrollmentBill }) {
 
 function BillLinesCard({ bill }: { bill: EnrollmentBill }) {
   return (
-    <div className="overflow-x-auto rounded-[20px] bg-card p-5 shadow-soft">
+    <div className="overflow-x-auto rounded-[20px] border border-line bg-card p-5">
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
         <div>
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Derived from enrollment &amp; lessons</div>
-          <h2 className="mt-0.5 text-base font-semibold text-ink">Itemized bill</h2>
+          <h2 className="text-base font-semibold text-ink">Itemized bill</h2>
+          <p className="mt-0.5 text-xs text-ink-muted">Derived from enrollment &amp; lessons</p>
         </div>
         <span className="rounded-full bg-cream px-3 py-0.5 text-xs font-medium text-ink-muted">{bill.course_name}</span>
       </div>
       <table className="w-full text-sm">
-        <thead className="border-b border-line text-left text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+        <thead className="border-b border-line text-left text-xs font-medium text-ink-muted">
           <tr>
             <th className="py-2 pr-3">Item</th>
             <th className="py-2 pr-3">Type</th>
@@ -235,11 +221,11 @@ function LedgerCard({ bill, staff, onChanged }: { bill: EnrollmentBill; staff: b
   }
 
   return (
-    <div className="space-y-3 rounded-[20px] bg-card p-5 shadow-soft">
+    <div className="space-y-3 rounded-[20px] border border-line bg-card p-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div>
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Append-only</div>
-          <h2 className="mt-0.5 text-base font-semibold text-ink">Payment &amp; refund ledger</h2>
+          <h2 className="text-base font-semibold text-ink">Payment &amp; refund ledger</h2>
+          <p className="mt-0.5 text-xs text-ink-muted">Append-only</p>
         </div>
         {staff && bill.max_prorated_refund_paise > 0 && (
           <span className="rounded-full bg-cream px-3 py-0.5 text-xs text-ink-muted">
@@ -253,19 +239,19 @@ function LedgerCard({ bill, staff, onChanged }: { bill: EnrollmentBill; staff: b
       {bill.ledger.length === 0 ? (
         <div className="rounded-[14px] bg-cream/60 p-4 text-xs text-ink-muted">No payments recorded yet.</div>
       ) : (
-        <ul className="space-y-2.5">
+        <ul className="divide-y divide-line rounded-[14px] border border-line bg-cream/30">
           {bill.ledger.map((e) => (
-            <li key={e.id} className="rounded-[16px] bg-cream/60 p-3.5 text-xs">
+            <li key={e.id} className="p-3.5 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <span
-                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold text-ink ${
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize text-ink ${
                       e.entry_type === "payment" ? "bg-mint" : "bg-rose"
                     }`}
                   >
                     {e.entry_type}
                   </span>
-                  <span className="font-semibold uppercase text-ink">{e.method}</span>
+                  <span className="font-semibold text-ink">{e.method === "upi" ? "UPI" : e.method}</span>
                   <span className="text-ink-muted">
                     {istDate(e.recorded_at)} {istTime(e.recorded_at)}
                   </span>
@@ -295,7 +281,7 @@ function LedgerCard({ bill, staff, onChanged }: { bill: EnrollmentBill; staff: b
               {refundTarget === e.id && (
                 <div className="mt-3 flex flex-wrap items-end gap-2 border-t border-line pt-3">
                   <label className="block">
-                    <span className="text-[10px] font-semibold uppercase text-ink-muted">Amount (₹)</span>
+                    <span className="text-[11px] font-medium text-ink-muted">Amount (₹)</span>
                     <input
                       type="number"
                       step="0.01"
@@ -306,7 +292,7 @@ function LedgerCard({ bill, staff, onChanged }: { bill: EnrollmentBill; staff: b
                     />
                   </label>
                   <label className="block flex-1 min-w-[160px]">
-                    <span className="text-[10px] font-semibold uppercase text-ink-muted">Approval reason</span>
+                    <span className="text-[11px] font-medium text-ink-muted">Approval reason</span>
                     <input
                       placeholder="e.g. Discontinued course"
                       value={reason}
@@ -377,18 +363,17 @@ function RecordPaymentCard({ bill, onChanged }: { bill: EnrollmentBill; onChange
     "mt-1 w-full rounded-[12px] border border-line bg-cream/40 px-3 py-2 text-sm text-ink focus:border-primary focus:bg-card focus:outline-none";
 
   return (
-    <form onSubmit={submit} className="space-y-3.5 rounded-[20px] bg-card p-5 shadow-soft text-sm">
+    <form onSubmit={submit} className="space-y-3.5 rounded-[20px] border border-line bg-card p-5 text-sm">
       <div>
-        <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Record receipt</div>
-        <h2 className="mt-0.5 text-base font-semibold text-ink">Record payment</h2>
+        <h2 className="text-base font-semibold text-ink">Record payment</h2>
       </div>
       <div className="grid grid-cols-2 gap-3">
         <label className="block">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Amount (₹)</span>
+          <span className="text-xs font-medium text-ink-muted">Amount (₹)</span>
           <input type="number" step="0.01" min="1" required value={rupees} onChange={(e) => setRupees(e.target.value)} className={inputCls} />
         </label>
         <label className="block">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Method</span>
+          <span className="text-xs font-medium text-ink-muted">Method</span>
           <select value={method} onChange={(e) => setMethod(e.target.value as PaymentMethod)} className={inputCls}>
             <option value="upi">UPI</option>
             <option value="cash">Cash</option>
@@ -397,11 +382,11 @@ function RecordPaymentCard({ bill, onChanged }: { bill: EnrollmentBill; onChange
         </label>
       </div>
       <label className="block">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Idempotency key</span>
+        <span className="text-xs font-medium text-ink-muted">Idempotency key</span>
         <input required value={idempotencyKey} onChange={(e) => setIdempotencyKey(e.target.value)} className={`${inputCls} font-mono text-xs`} />
       </label>
       <label className="block">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Reference (optional)</span>
+        <span className="text-xs font-medium text-ink-muted">Reference (optional)</span>
         <input placeholder="UTR / receipt no." value={reference} onChange={(e) => setReference(e.target.value)} className={inputCls} />
       </label>
 
@@ -456,10 +441,10 @@ function GovtFeeCard({ bill, onChanged }: { bill: EnrollmentBill; onChanged: () 
   }
 
   return (
-    <form onSubmit={add} className="space-y-3 rounded-[20px] bg-card p-5 shadow-soft text-sm">
+    <form onSubmit={add} className="space-y-3 rounded-[20px] border border-line bg-card p-5 text-sm">
       <div>
-        <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Pass-through (0% GST)</div>
-        <h2 className="mt-0.5 text-base font-semibold text-ink">Add government licence fee</h2>
+        <h2 className="text-base font-semibold text-ink">Add government licence fee</h2>
+        <p className="mt-0.5 text-xs text-ink-muted">Pass-through (0% GST)</p>
       </div>
       <input
         required
@@ -527,10 +512,9 @@ function TestReleaseCard({ bill, isOwner, onChanged }: { bill: EnrollmentBill; i
   }
 
   return (
-    <div className="space-y-3 rounded-[20px] bg-card p-5 shadow-soft text-sm">
+    <div className="space-y-3 rounded-[20px] border border-line bg-card p-5 text-sm">
       <div>
-        <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Test day gate</div>
-        <h2 className="mt-0.5 text-base font-semibold text-ink">Test-day vehicle release</h2>
+        <h2 className="text-base font-semibold text-ink">Test-day vehicle release</h2>
       </div>
       {bill.test_override && (
         <div className="rounded-[12px] bg-butter p-3 text-xs text-ink">
@@ -553,7 +537,7 @@ function TestReleaseCard({ bill, isOwner, onChanged }: { bill: EnrollmentBill; i
       </button>
       {isOwner && bill.balance_due_paise > 0 && !bill.test_override && (
         <form onSubmit={submitOverride} className="space-y-2 border-t border-line pt-3">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Owner override (audited)</div>
+          <div className="text-xs font-medium text-ink-muted">Owner override (audited)</div>
           <input
             required
             placeholder="Reason for releasing with balance due"

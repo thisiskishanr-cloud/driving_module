@@ -210,7 +210,7 @@ export function VehicleShowroom({
               </span>
             </div>
             {active.registration && (
-              <div className="sr-t4 mt-3 hidden items-center sm:inline-flex gap-2 rounded-full bg-white/80 px-3 py-1 font-mono text-[11px] tracking-[0.12em] text-slate-600 shadow-[0_4px_14px_-8px_rgb(18_18_20/0.4)]">
+              <div className="sr-t4 mt-3 hidden items-center sm:inline-flex gap-2 rounded-[8px] border border-slate-200/80 bg-white/85 px-2.5 py-1 font-mono text-[11px] text-slate-600">
                 <span className="h-1.5 w-1.5 rounded-full bg-racing" />
                 {active.registration}
               </div>
@@ -483,7 +483,7 @@ function DragCursor({ stageRef, pressed }: { stageRef: React.RefObject<HTMLDivEl
   return (
     <div ref={dot} aria-hidden="true" className="pointer-events-none absolute left-0 top-0 z-20">
       <div
-        className={`grid h-16 w-16 place-items-center rounded-full bg-racing text-[11px] font-medium tracking-wide text-white shadow-[0_12px_30px_-8px_rgb(232_38_47/0.7)] transition-[opacity,transform] duration-300 ${
+        className={`grid h-16 w-16 place-items-center rounded-full bg-racing text-[11px] font-medium text-white shadow-[0_12px_30px_-8px_rgb(232_38_47/0.7)] transition-[opacity,transform] duration-300 ${
           visible ? "opacity-100" : "opacity-0"
         } ${pressed ? "scale-90" : visible ? "scale-100" : "scale-50"}`}
       >

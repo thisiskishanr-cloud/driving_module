@@ -299,14 +299,13 @@ export default function EnquiriesPage() {
 
   const inputCls =
     "mt-1.5 w-full rounded-[12px] border border-line bg-cream/40 px-3 py-2 text-sm text-ink focus:border-primary focus:bg-card focus:outline-none";
-  const labelCls = "block text-[11px] font-semibold uppercase tracking-wider text-ink-muted";
+  const labelCls = "block text-xs font-medium text-ink-muted";
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Admissions</div>
-          <h1 className="mt-1 text-[28px] font-semibold leading-tight tracking-tight text-ink sm:text-[32px]">
+          <h1 className="text-[28px] font-semibold leading-tight tracking-tight text-ink sm:text-[32px]">
             Enquiry pipeline
           </h1>
           <p className="mt-1 text-sm text-ink-muted">
@@ -316,7 +315,7 @@ export default function EnquiriesPage() {
         <button
           type="button"
           onClick={() => setShowForm((v) => !v)}
-          className="rounded-[12px] bg-primary px-4 py-2.5 text-sm font-semibold text-white shadow-soft transition-colors hover:bg-primary-hover"
+          className="rounded-[12px] bg-primary px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-primary-hover"
         >
           {showForm ? "Close form" : "+ New enquiry"}
         </button>
@@ -325,7 +324,7 @@ export default function EnquiriesPage() {
       <ErrorBox error={error} />
 
       {duplicateId && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[20px] bg-butter p-4 text-sm text-ink shadow-soft">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[20px] border border-line bg-butter p-4 text-sm text-ink">
           <span>An open enquiry already exists for this phone number.</span>
           <button
             type="button"
@@ -339,7 +338,7 @@ export default function EnquiriesPage() {
       )}
 
       {showForm && (
-        <form onSubmit={handleCreate} className="grid gap-4 rounded-[20px] bg-card p-6 shadow-soft sm:grid-cols-3">
+        <form onSubmit={handleCreate} className="grid gap-4 rounded-[20px] border border-line bg-card p-6 sm:grid-cols-3">
           <div>
             <label className={labelCls}>Name *</label>
             <input required value={name} onChange={(e) => setName(e.target.value)} className={inputCls} />
@@ -458,7 +457,7 @@ export default function EnquiriesPage() {
       )}
 
       {loading ? (
-        <div className="rounded-[20px] bg-card p-8 text-center text-sm text-ink-muted shadow-soft">
+        <div className="rounded-[20px] border border-line bg-card p-8 text-center text-sm text-ink-muted">
           Loading enquiries…
         </div>
       ) : (
@@ -473,14 +472,14 @@ export default function EnquiriesPage() {
                 className="flex min-h-[26rem] flex-col rounded-[20px] bg-cream-dark/55 p-2.5"
               >
                 <div className={`mb-3 flex items-center justify-between rounded-[14px] px-3.5 py-2.5 ${col.headerBg}`}>
-                  <span className="text-xs font-semibold uppercase tracking-wider text-ink">{col.label}</span>
+                  <span className="text-xs font-semibold text-ink">{col.label}</span>
                   <span className="rounded-full bg-card/80 px-2.5 py-0.5 text-xs font-semibold text-ink">
                     {items.length}
                   </span>
                 </div>
                 <div className="space-y-2.5">
                   {items.length === 0 && (
-                    <div className="rounded-[16px] border border-dashed border-line p-4 text-center text-xs text-ink-muted">
+                    <div className="rounded-[14px] border border-line bg-card/60 p-4 text-center text-xs text-ink-muted">
                       No enquiries
                     </div>
                   )}
@@ -493,7 +492,7 @@ export default function EnquiriesPage() {
                         key={enq.id}
                         draggable={enq.status !== "enrolled" && enq.status !== "lost"}
                         onDragStart={() => setDragId(enq.id)}
-                        className="space-y-2.5 rounded-[16px] bg-card p-3.5 shadow-soft"
+                        className="space-y-2.5 rounded-[16px] border border-line bg-card p-3.5"
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
@@ -537,7 +536,7 @@ export default function EnquiriesPage() {
 
                         {enq.status === "enrolled" && docs.length > 0 && (
                           <div className="space-y-1 border-t border-line pt-2.5">
-                            <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                            <div className="text-xs font-medium text-ink-muted">
                               Documents
                             </div>
                             {docs.map((d) => (
@@ -619,11 +618,10 @@ export default function EnquiriesPage() {
               await handleTransition(lostTarget.id, "lost", lostReason);
               setLostTarget(null);
             }}
-            className="w-full max-w-md space-y-4 rounded-[20px] bg-card p-6 shadow-float"
+            className="w-full max-w-md space-y-4 rounded-[20px] border border-line bg-card p-6 shadow-float"
           >
             <div>
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Close enquiry</div>
-              <h2 className="mt-0.5 text-lg font-semibold text-ink">Mark {lostTarget.name} as lost</h2>
+              <h2 className="text-lg font-semibold text-ink">Mark {lostTarget.name} as lost</h2>
             </div>
             <input
               required
@@ -650,10 +648,9 @@ export default function EnquiriesPage() {
 
       {trialTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4 backdrop-blur-[1px]">
-          <form onSubmit={handleBookTrial} className="w-full max-w-md space-y-4 rounded-[20px] bg-card p-6 shadow-float">
+          <form onSubmit={handleBookTrial} className="w-full max-w-md space-y-4 rounded-[20px] border border-line bg-card p-6 shadow-float">
             <div>
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Trial lesson</div>
-              <h2 className="mt-0.5 text-lg font-semibold text-ink">Book trial for {trialTarget.name}</h2>
+              <h2 className="text-lg font-semibold text-ink">Book trial for {trialTarget.name}</h2>
             </div>
             <div>
               <label className={labelCls}>Start time (IST) *</label>
@@ -712,11 +709,10 @@ export default function EnquiriesPage() {
               e.preventDefault();
               handleConvert(convertTarget, convertDob);
             }}
-            className="w-full max-w-md space-y-4 rounded-[20px] bg-card p-6 shadow-float"
+            className="w-full max-w-md space-y-4 rounded-[20px] border border-line bg-card p-6 shadow-float"
           >
             <div>
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Enrollment</div>
-              <h2 className="mt-0.5 text-lg font-semibold text-ink">Convert {convertTarget.name} to learner</h2>
+              <h2 className="text-lg font-semibold text-ink">Convert {convertTarget.name} to learner</h2>
             </div>
             <p className="text-xs text-ink-muted">
               Date of birth is required to verify age eligibility for {convertTarget.course.name}.

@@ -30,9 +30,9 @@ export function CalendarCard({
   loading: boolean;
 }) {
   return (
-    <section aria-labelledby="calendar-heading" className="ln-card flex flex-col rounded-[32px] p-5 sm:p-6">
+    <section aria-labelledby="calendar-heading" className="flex flex-col rounded-[28px] border border-line bg-white p-5 sm:p-6">
       <div className="flex items-center gap-3">
-        <span className="grid h-12 w-12 shrink-0 place-items-center rounded-[16px] bg-onyx text-white shadow-[0_10px_22px_-12px_rgb(18_18_20/0.7)]">
+        <span className="grid h-12 w-12 shrink-0 place-items-center rounded-[16px] bg-onyx text-white">
           <CalendarIcon className="h-6 w-6" />
         </span>
         <h2 id="calendar-heading" className="flex-1 text-[22px] font-semibold tracking-tight text-slate-900 sm:text-[26px]">
@@ -113,10 +113,10 @@ function DayRow({
         type="button"
         onClick={onSelect}
         aria-pressed={selected}
-        className={`group relative flex w-full items-center gap-4 rounded-[22px] px-4 py-3.5 text-left transition-all duration-300 ${
+        className={`group relative flex w-full items-center gap-4 rounded-[20px] px-4 py-3.5 text-left transition-colors duration-200 ${
           selected
-            ? "ln-day-on bg-mist shadow-[0_10px_24px_-16px_rgb(18_18_20/0.45)]"
-            : "hover:translate-x-0.5 hover:bg-mist/70"
+            ? "ln-day-on bg-mist"
+            : "hover:bg-mist/70"
         } ${isPast && !selected ? "opacity-60" : ""}`}
       >
         <div className="w-[62px] shrink-0">
@@ -151,10 +151,10 @@ function DayRow({
                     <span aria-hidden="true" className={`h-3 w-3 shrink-0 rounded-full ${a.dot}`} />
                     <span className="truncate text-[15px] font-medium text-slate-900">{headline}</span>
                     {l.status === "completed" && (
-                      <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold uppercase text-emerald-700">Done</span>
+                      <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">Done</span>
                     )}
                     {l.is_extra && (
-                      <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold uppercase text-amber-800">Extra</span>
+                      <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">Extra</span>
                     )}
                   </div>
                   <div className="truncate pl-[22px] text-[13px] tabular-nums text-slate-500">{subline}</div>

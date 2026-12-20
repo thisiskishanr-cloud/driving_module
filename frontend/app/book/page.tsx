@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { ErrorBox } from "@/components/ErrorBox";
 import { ApiError, api } from "@/lib/api";
-import { useAuth } from "@/lib/auth";
 import { istDate, istTime, istToday } from "@/lib/time";
 import {
   LESSON_TYPE_LABEL,
@@ -22,19 +21,6 @@ const TIMES = Array.from({ length: (20 - 6) * 4 }, (_, i) => {
 });
 
 export default function BookPage() {
-  const { me } = useAuth();
-  if (!me) return null;
-  if (me.role === "owner") {
-    return (
-      <div className="rounded-[20px] bg-card p-6 text-sm text-ink-muted shadow-soft">
-        Lesson booking is handled by the office and learners.
-      </div>
-    );
-  }
-  return <BookContent />;
-}
-
-function BookContent() {
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [instructors, setInstructors] = useState<Instructor[]>([]);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
@@ -155,16 +141,15 @@ function BookContent() {
   return (
     <div className="space-y-5">
       <div>
-        <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Scheduling</div>
-        <h1 className="mt-1 text-[28px] font-semibold leading-tight tracking-tight text-ink sm:text-[32px]">
+        <h1 className="text-[28px] font-semibold leading-tight tracking-tight text-ink sm:text-[32px]">
           Book a lesson
         </h1>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
-        <form onSubmit={submit} className="space-y-5 rounded-[20px] bg-card p-6 shadow-soft">
+        <form onSubmit={submit} className="space-y-5 rounded-[20px] border border-line bg-card p-6">
           <label className="block">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Learner &amp; course</span>
+            <span className="text-xs font-medium text-ink-muted">Learner &amp; course</span>
             <select
               value={enrollmentId}
               onChange={(e) => {
@@ -198,7 +183,7 @@ function BookContent() {
           </label>
 
           <label className="block">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Lesson type</span>
+            <span className="text-xs font-medium text-ink-muted">Lesson type</span>
             <select
               value={lessonType}
               onChange={(e) => setLessonType(e.target.value as typeof lessonType)}
@@ -212,7 +197,7 @@ function BookContent() {
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <label className="block">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Date</span>
+              <span className="text-xs font-medium text-ink-muted">Date</span>
               <input
                 type="date"
                 value={day}
@@ -222,7 +207,7 @@ function BookContent() {
               />
             </label>
             <label className="block">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Start (IST)</span>
+              <span className="text-xs font-medium text-ink-muted">Start (IST)</span>
               <select
                 value={time}
                 onChange={(e) => setTime(e.target.value)}
@@ -234,7 +219,7 @@ function BookContent() {
               </select>
             </label>
             <label className="block">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Instructor</span>
+              <span className="text-xs font-medium text-ink-muted">Instructor</span>
               <select
                 value={instructorId}
                 onChange={(e) => setInstructorId(e.target.value)}
@@ -249,7 +234,7 @@ function BookContent() {
               </select>
             </label>
             <label className="block">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Vehicle</span>
+              <span className="text-xs font-medium text-ink-muted">Vehicle</span>
               <select
                 value={onRoad ? vehicleId : ""}
                 disabled={!onRoad}
@@ -329,7 +314,7 @@ function BookContent() {
 
           {booked && (
             <div className="space-y-1.5 rounded-[20px] bg-mint p-4 text-sm text-ink">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Booking confirmed</div>
+              <div className="text-xs font-semibold text-ink-muted">Booking confirmed</div>
               <div className="font-semibold">
                 {booked.learner.name} · {istDate(booked.starts_at)} {istTime(booked.starts_at)}–{istTime(booked.ends_at)} IST
               </div>
@@ -349,9 +334,8 @@ function BookContent() {
           )}
         </form>
 
-        <aside className="rounded-[20px] bg-card p-5 shadow-soft text-sm">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Availability</div>
-          <h2 className="mt-0.5 mb-3 text-base font-semibold text-ink">
+        <aside className="rounded-[20px] border border-line bg-card p-5 text-sm">
+          <h2 className="mb-3 text-base font-semibold text-ink">
             Free slots {availability && `· ${istDate(`${availability.date}T12:00:00+05:30`)}`}
           </h2>
           {!availability && (

@@ -13,7 +13,7 @@ export function ErrorBox({ error }: { error: unknown }) {
   const reasons = (details.reasons ?? null) as Record<string, string> | null;
   const rest = Object.entries(details).filter(([k]) => k !== "reasons");
   return (
-    <div role="alert" className="rounded-[20px] border border-ink/10 bg-rose p-4 text-sm text-ink shadow-soft">
+    <div role="alert" className="rounded-[14px] border border-ink/10 bg-rose p-4 text-sm text-ink">
       <div className="flex flex-wrap items-center gap-2">
         <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true" className="h-4 w-4 shrink-0 text-ink">
           <path
@@ -22,7 +22,7 @@ export function ErrorBox({ error }: { error: unknown }) {
             clipRule="evenodd"
           />
         </svg>
-        <code className="rounded-full bg-card/80 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-ink">
+        <code className="rounded-[6px] bg-card/80 px-2 py-0.5 text-xs font-semibold text-ink">
           {body.code}
         </code>
         <span className="font-medium">{body.message}</span>

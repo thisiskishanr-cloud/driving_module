@@ -57,7 +57,7 @@ export function TodayScheduleCard({
   return (
     <section aria-labelledby="schedule-heading" className="ln-card min-w-0 rounded-[32px] p-5 sm:p-7">
       <div className="flex items-center gap-4">
-        <span className="grid h-12 w-12 shrink-0 place-items-center rounded-[16px] bg-onyx text-white shadow-[0_10px_22px_-12px_rgb(18_18_20/0.7)] sm:h-14 sm:w-14">
+        <span className="grid h-12 w-12 shrink-0 place-items-center rounded-[16px] bg-onyx text-white sm:h-14 sm:w-14">
           <CalendarIcon className="h-6 w-6 sm:h-7 sm:w-7" />
         </span>
         <h2 id="schedule-heading" className="min-w-0 flex-1 text-[24px] font-semibold tracking-tight text-slate-900 sm:text-[32px]">
@@ -86,7 +86,7 @@ export function TodayScheduleCard({
               <p className="mt-1 text-sm text-slate-500">Your car and instructor will appear here once you book.</p>
               <Link
                 href="/book"
-                className="mt-4 inline-flex ln-red rounded-full px-6 py-2.5 text-sm font-semibold"
+                className="mt-4 inline-flex ln-red rounded-[12px] px-6 py-2.5 text-sm font-semibold"
               >
                 Book lesson
               </Link>
@@ -98,12 +98,12 @@ export function TodayScheduleCard({
       </div>
 
       {lesson && (
-        <div className="ln-inset mt-5 grid overflow-hidden rounded-[26px] sm:grid-cols-[1.3fr_1fr_1fr]">
+        <div className="mt-5 grid overflow-hidden rounded-[22px] border border-line bg-white sm:grid-cols-[1.3fr_1fr_1fr]">
           <InfoCell key={`t-${lesson.id}`} icon={<ClockIcon className="h-7 w-7" />} label={statusLabel(lesson, nextLessonId)} delay={0} dark>
             <div className="whitespace-nowrap text-[19px] font-semibold tabular-nums tracking-tight text-white lg:text-[20px]">
               {timeRange12(lesson.starts_at, lesson.ends_at)}
             </div>
-            <span className="mt-2 inline-flex rounded-full bg-racing px-3 py-1 text-sm font-medium text-white shadow-[0_8px_18px_-8px_rgb(232_38_47/0.9)]">
+            <span className="mt-2 inline-flex rounded-[8px] bg-racing px-2.5 py-0.5 text-xs font-medium text-white">
               {chipDate(istDayOf(lesson.starts_at))}
             </span>
           </InfoCell>

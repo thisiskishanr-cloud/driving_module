@@ -44,7 +44,7 @@ const inr = (paise: number) => `₹${(paise / 100).toLocaleString("en-IN", { max
 const ymd = (d: string) => istDate(`${d}T12:00:00+05:30`);
 const input =
   "mt-1 w-full rounded-[12px] border border-line bg-cream/40 px-3 py-2 text-sm text-ink focus:border-primary focus:bg-card focus:outline-none";
-const label = "text-[11px] font-semibold uppercase tracking-wider text-ink-muted";
+const label = "text-xs font-medium text-ink-muted";
 const primaryBtn =
   "rounded-[12px] bg-primary px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-primary-hover disabled:opacity-50";
 const quietBtn =
@@ -59,7 +59,6 @@ export default function FleetPage() {
   const [error, setError] = useState<unknown>(null);
   const [loading, setLoading] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [refreshKey, setRefreshKey] = useState(0);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -71,7 +70,6 @@ export default function FleetPage() {
       ]);
       setVehicles(v);
       setQueue(q);
-      setRefreshKey((k) => k + 1);
     } catch (e) {
       setError(e);
     } finally {
@@ -85,7 +83,7 @@ export default function FleetPage() {
 
   if (!me) return null;
   if (me.role === "learner") {
-    return <div className="rounded-[20px] bg-card p-6 text-sm text-ink-muted shadow-soft">The fleet is managed by the office.</div>;
+    return <div className="rounded-[20px] border border-line bg-card p-6 text-sm text-ink-muted">The fleet is managed by the office.</div>;
   }
 
   const blocked = vehicles.filter((v) => !v.schedulable).length;
@@ -106,8 +104,7 @@ export default function FleetPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <div className={label}>Fleet &amp; disruptions</div>
-          <h1 className="mt-1 text-[28px] font-semibold leading-tight tracking-tight text-ink sm:text-[32px]">
+          <h1 className="text-[28px] font-semibold leading-tight tracking-tight text-ink sm:text-[32px]">
             {vehicles.length} vehicles · {blocked === 0 ? "all schedulable" : `${blocked} blocked from scheduling`}
           </h1>
           {staff && (
@@ -122,7 +119,7 @@ export default function FleetPage() {
           {staff && (
             <button
               type="button"
-              className="rounded-[12px] bg-butter px-3.5 py-2 text-xs font-semibold text-ink shadow-soft hover:bg-accent/30"
+              className="rounded-[12px] bg-butter px-3.5 py-2 text-xs font-semibold text-ink hover:bg-accent/30"
               onClick={async () => {
                 try {
                   await api("/fleet/jobs/run", { method: "POST" });
@@ -135,13 +132,13 @@ export default function FleetPage() {
               Run due-date checks
             </button>
           )}
-          <button type="button" onClick={load} className={`${primaryBtn} shadow-soft`}>
+          <button type="button" onClick={load} className={primaryBtn}>
             {loading ? "Loading…" : "Refresh"}
           </button>
         </div>
       </div>
 
-      <div role="tablist" aria-label="Fleet sections" className="flex flex-wrap gap-1 rounded-[14px] bg-card p-1 shadow-soft sm:w-fit">
+      <div role="tablist" aria-label="Fleet sections" className="flex flex-wrap gap-1 rounded-[14px] border border-line bg-card p-1 sm:w-fit">
         {tabs.map((t) => (
           <button
             key={t.id}
@@ -176,9 +173,9 @@ export default function FleetPage() {
           </div>
           <aside>
             {selected ? (
-              <VehiclePanel key={selected.id} v={selected} staff={staff} refreshKey={refreshKey} onChanged={load} onClose={() => setSelectedId(null)} />
+              <VehiclePanel key={selected.id} v={selected} staff={staff} onChanged={load} onClose={() => setSelectedId(null)} />
             ) : (
-              <div className="rounded-[20px] border border-dashed border-line bg-card/60 p-5 text-sm text-ink-muted">
+              <div className="rounded-[20px] border border-line bg-card p-5 text-sm text-ink-muted">
                 <div className={label}>Vehicle record</div>
                 <p className="mt-1.5">Select a vehicle for papers, service, fuel log and the breakdown action.</p>
               </div>
@@ -223,7 +220,7 @@ function VehicleTile({ v, active, onSelect }: { v: VehicleCard; active: boolean;
     <button
       type="button"
       onClick={onSelect}
-      className={`rounded-[20px] bg-card p-5 text-left shadow-soft transition-shadow hover:shadow-float ${
+      className={`rounded-[20px] border border-line bg-card p-5 text-left transition-colors hover:border-ink/30 ${
         active ? "ring-2 ring-accent ring-offset-2 ring-offset-cream" : ""
       }`}
     >
@@ -259,7 +256,7 @@ function VehicleTile({ v, active, onSelect }: { v: VehicleCard; active: boolean;
   );
 }
 
-function VehiclePanel({ v, staff, refreshKey, onChanged, onClose }: { v: VehicleCard; staff: boolean; refreshKey: number; onChanged: () => void; onClose: () => void }) {
+function VehiclePanel({ v, staff, onChanged, onClose }: { v: VehicleCard; staff: boolean; onChanged: () => void; onClose: () => void }) {
   const [fuel, setFuel] = useState<FuelLog[]>([]);
   const [affected, setAffected] = useState<AffectedLesson[] | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -274,7 +271,7 @@ function VehiclePanel({ v, staff, refreshKey, onChanged, onClose }: { v: Vehicle
   useEffect(() => {
     loadFuel();
     if (staff && broken) loadAffected();
-  }, [loadFuel, loadAffected, staff, broken, refreshKey]);
+  }, [loadFuel, loadAffected, staff, broken]);
 
   async function post(path: string, body: object, after?: () => void) {
     setBusy(true);
@@ -293,14 +290,14 @@ function VehiclePanel({ v, staff, refreshKey, onChanged, onClose }: { v: Vehicle
   }
 
   return (
-    <div className="space-y-4 rounded-[20px] bg-card p-5 text-sm shadow-soft">
+    <div className="space-y-4 rounded-[20px] border border-line bg-card p-5 text-sm">
       <div className="flex items-start justify-between gap-2">
         <div>
           <div className={label}>Vehicle record</div>
           <div className="mt-0.5 text-lg font-semibold text-ink">{v.registration_number}</div>
           <div className="text-xs text-ink-muted">{v.make_model}</div>
         </div>
-        <button type="button" onClick={onClose} aria-label="Close vehicle record" className="rounded-full p-1.5 text-ink-muted hover:bg-cream hover:text-ink">
+        <button type="button" onClick={onClose} aria-label="Close vehicle record" className="rounded-[10px] p-1.5 text-ink-muted hover:bg-cream hover:text-ink">
           ✕
         </button>
       </div>
@@ -346,16 +343,6 @@ function VehiclePanel({ v, staff, refreshKey, onChanged, onClose }: { v: Vehicle
 
       <ErrorBox error={error} />
 
-      {v.blocked && (
-        <div className="rounded-[16px] border border-rose-200 bg-rose/50 p-3.5 text-xs text-ink space-y-1">
-          <div className="font-semibold">Vehicle is blocked from scheduling</div>
-          <p>{v.blocked.message}</p>
-          <p className="text-ink-muted">
-            Update the expired paper in <b>Papers &amp; service plan</b> or log a completed service in <b>Record a service</b> below to unblock it.
-          </p>
-        </div>
-      )}
-
       {staff && (
         <PapersForm
           key={`papers-${v.id}-${v.profile?.fitness_expires_on ?? ""}-${v.profile?.puc_expires_on ?? ""}-${v.profile?.service_due_on ?? ""}-${v.profile?.service_due_km ?? ""}`}
@@ -379,22 +366,9 @@ function VehiclePanel({ v, staff, refreshKey, onChanged, onClose }: { v: Vehicle
                   <div className="font-medium text-ink">
                     {istDate(f.filled_at)} · {f.litres} l · {f.odometer_km.toLocaleString("en-IN")} km
                   </div>
-                  {f.anomaly_reason && <div className="mt-0.5 text-[11px] text-ink-muted">{f.anomaly_reason}</div>}
-                  {f.queue_status === "resolved" && (
-                    <div className="mt-0.5 text-[11px] font-semibold text-ink">
-                      Resolved{f.queue_resolution ? `: ${f.queue_resolution}` : ""}
-                    </div>
-                  )}
+                  {f.anomaly && <div className="mt-0.5 text-[11px] text-ink-muted">{f.anomaly_reason}</div>}
                 </div>
-                <span
-                  className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold text-ink ${
-                    f.anomaly && f.queue_status !== "resolved"
-                      ? "bg-rose"
-                      : f.km_per_litre
-                        ? "bg-mint"
-                        : "bg-cream-dark"
-                  }`}
-                >
+                <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold text-ink ${f.anomaly ? "bg-rose" : f.km_per_litre ? "bg-mint" : "bg-cream-dark"}`}>
                   {f.km_per_litre ? `${f.km_per_litre} km/l` : "first fill"}
                 </span>
               </li>
@@ -461,41 +435,20 @@ function RestoreForm({ busy, onSubmit }: { busy: boolean; onSubmit: (note: strin
 
 function PapersForm({ v, busy, onSubmit }: { v: VehicleCard; busy: boolean; onSubmit: (b: object) => Promise<boolean> }) {
   const p = v.profile;
-  const needsPaper = !p || v.badges.fitness === "expired" || v.badges.puc === "expired";
-  const [open, setOpen] = useState(needsPaper);
-  const [saved, setSaved] = useState(false);
   const [f, setF] = useState({
     fitness_expires_on: p?.fitness_expires_on ?? "",
     puc_expires_on: p?.puc_expires_on ?? "",
     service_due_on: p?.service_due_on ?? "",
     service_due_km: p ? String(p.service_due_km) : "",
   });
-  useEffect(() => {
-    setF({
-      fitness_expires_on: p?.fitness_expires_on ?? "",
-      puc_expires_on: p?.puc_expires_on ?? "",
-      service_due_on: p?.service_due_on ?? "",
-      service_due_km: p ? String(p.service_due_km) : "",
-    });
-  }, [p?.fitness_expires_on, p?.puc_expires_on, p?.service_due_on, p?.service_due_km]);
-  useEffect(() => {
-    if (needsPaper) setOpen(true);
-  }, [needsPaper]);
   return (
-    <details
-      className="rounded-[16px] border border-line p-4"
-      open={open}
-      onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}
-    >
+    <details className="rounded-[16px] border border-line p-4" open={!p}>
       <summary className={`${label} cursor-pointer`}>Papers &amp; service plan</summary>
       <form
         className="mt-3 grid grid-cols-2 gap-3"
-        onSubmit={async (e) => {
+        onSubmit={(e) => {
           e.preventDefault();
-          setSaved(false);
-          if (await onSubmit({ ...f, service_due_km: Number(f.service_due_km) })) {
-            setSaved(true);
-          }
+          onSubmit({ ...f, service_due_km: Number(f.service_due_km) });
         }}
       >
         <label className="col-span-2 text-xs text-ink-muted">
@@ -517,11 +470,10 @@ function PapersForm({ v, busy, onSubmit }: { v: VehicleCard; busy: boolean; onSu
           <span className={label}>Service due at km</span>
           <input type="number" min={1} required value={f.service_due_km} onChange={(e) => setF({ ...f, service_due_km: e.target.value })} className={input} />
         </label>
-        <div className="col-span-2 flex items-center gap-3">
+        <div className="col-span-2">
           <button disabled={busy} className={primaryBtn}>
             Save papers
           </button>
-          {saved && <span className="text-xs font-medium text-ink-muted">Papers updated.</span>}
         </div>
       </form>
     </details>
@@ -529,39 +481,15 @@ function PapersForm({ v, busy, onSubmit }: { v: VehicleCard; busy: boolean; onSu
 }
 
 function ServiceForm({ v, busy, onSubmit }: { v: VehicleCard; busy: boolean; onSubmit: (b: object) => Promise<boolean> }) {
-  const needsService = v.badges.service === "due";
-  const [open, setOpen] = useState(needsService);
-  const [saved, setSaved] = useState(false);
-  const [f, setF] = useState({
-    serviced_on: istToday(),
-    odometer_km: String(v.profile!.odometer_km),
-    next_due_on: needsService ? istToday(90) : "",
-    next_due_km: needsService ? String((v.profile?.odometer_km ?? 0) + 5000) : "",
-  });
-  useEffect(() => {
-    setF((cur) => ({ ...cur, odometer_km: String(v.profile!.odometer_km) }));
-  }, [v.profile?.odometer_km]);
-  useEffect(() => {
-    if (needsService) setOpen(true);
-  }, [needsService]);
+  const [f, setF] = useState({ serviced_on: istToday(), odometer_km: String(v.profile!.odometer_km), next_due_on: "", next_due_km: "" });
   return (
-    <details
-      className="rounded-[16px] border border-line p-4"
-      open={open}
-      onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}
-    >
+    <details className="rounded-[16px] border border-line p-4">
       <summary className={`${label} cursor-pointer`}>Record a service</summary>
       <form
         className="mt-3 grid grid-cols-2 gap-3"
-        onSubmit={async (e) => {
+        onSubmit={(e) => {
           e.preventDefault();
-          setSaved(false);
-          const ok = await onSubmit({ ...f, odometer_km: Number(f.odometer_km), next_due_km: Number(f.next_due_km) });
-          if (ok) {
-            setSaved(true);
-            setF((cur) => ({ ...cur, next_due_on: "", next_due_km: "" }));
-            setOpen(false);
-          }
+          onSubmit({ ...f, odometer_km: Number(f.odometer_km), next_due_km: Number(f.next_due_km) });
         }}
       >
         <label className="block">
@@ -638,7 +566,7 @@ function QueueView({
 }) {
   if (items.length === 0) {
     return (
-      <div className="rounded-[20px] border border-dashed border-line bg-card/60 p-8 text-center text-sm text-ink-muted">
+      <div className="rounded-[20px] border border-line bg-card p-8 text-center text-sm text-ink-muted">
         Nothing waiting for the office. Breakdowns, absences, untraced fines and due dates land here.
       </div>
     );
@@ -688,11 +616,11 @@ function QueueRow({
   }
 
   return (
-    <div className="rounded-[20px] bg-card p-5 shadow-soft">
+    <div className="rounded-[20px] border border-line bg-card p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-ink ${SEVERITY[item.severity]}`}>
+            <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize text-ink ${SEVERITY[item.severity]}`}>
               {item.severity}
             </span>
             <span className="rounded-full bg-cream px-2.5 py-0.5 text-[11px] font-semibold text-ink">{KIND_LABEL[item.kind]}</span>
@@ -799,7 +727,7 @@ function AbsencesView({ onChanged }: { onChanged: () => void }) {
 
   return (
     <div className="grid gap-5 lg:grid-cols-[360px_1fr]">
-      <form onSubmit={submit} className="space-y-3 rounded-[20px] bg-card p-5 shadow-soft">
+      <form onSubmit={submit} className="space-y-3 rounded-[20px] border border-line bg-card p-5">
         <div className={label}>Report instructor unavailable</div>
         <select aria-label="Instructor" value={f.instructor_id} onChange={(e) => setF({ ...f, instructor_id: e.target.value })} className={input}>
           {instructors.map((i) => (
@@ -822,10 +750,10 @@ function AbsencesView({ onChanged }: { onChanged: () => void }) {
       </form>
       <div className="space-y-4">
         {absences.length === 0 && (
-          <div className="rounded-[20px] border border-dashed border-line bg-card/60 p-8 text-center text-sm text-ink-muted">No upcoming absences.</div>
+          <div className="rounded-[20px] border border-line bg-card p-8 text-center text-sm text-ink-muted">No upcoming absences.</div>
         )}
         {absences.map((a) => (
-          <div key={a.id} className="space-y-3 rounded-[20px] bg-card p-5 shadow-soft">
+          <div key={a.id} className="space-y-3 rounded-[20px] border border-line bg-card p-5">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <div className="text-sm font-semibold text-ink">{a.instructor_name}</div>
               <div className="text-xs text-ink-muted">
@@ -892,7 +820,7 @@ function FinesView({ vehicles, onChanged }: { vehicles: VehicleCard[]; onChanged
 
   return (
     <div className="grid gap-5 lg:grid-cols-[360px_1fr]">
-      <form onSubmit={submit} className="space-y-3 rounded-[20px] bg-card p-5 shadow-soft">
+      <form onSubmit={submit} className="space-y-3 rounded-[20px] border border-line bg-card p-5">
         <div className={label}>Enter a fine (challan)</div>
         <select aria-label="Vehicle" value={vehicleId} onChange={(e) => setF({ ...f, vehicle_id: e.target.value })} className={input}>
           {vehicles.map((v) => (
@@ -916,9 +844,9 @@ function FinesView({ vehicles, onChanged }: { vehicles: VehicleCard[]; onChanged
         </p>
         <ErrorBox error={error} />
       </form>
-      <div className="overflow-hidden rounded-[20px] bg-card shadow-soft">
+      <div className="overflow-hidden rounded-[20px] border border-line bg-card">
         <table className="w-full text-left text-xs">
-          <thead className="bg-cream text-[11px] uppercase tracking-wider text-ink-muted">
+          <thead className="bg-cream text-xs font-medium text-ink-muted">
             <tr>
               <th className="px-4 py-2.5 font-semibold">When</th>
               <th className="px-4 py-2.5 font-semibold">Vehicle</th>
