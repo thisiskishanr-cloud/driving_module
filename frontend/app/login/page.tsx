@@ -43,9 +43,9 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen bg-cream text-ink">
+    <div className="ln-bg min-h-screen text-ink">
       <div className="mx-auto grid min-h-screen max-w-6xl items-center gap-8 px-4 py-8 lg:grid-cols-2 lg:gap-12 lg:px-8">
-        <div className="space-y-6 rounded-[20px] bg-gradient-to-br from-cream via-cream to-butter/40 p-6 sm:p-8">
+        <div className="space-y-6 rounded-[28px] bg-white/75 p-6 shadow-soft sm:p-8">
           <div className="flex items-center gap-3">
             <BrandMark className="h-10 w-10" />
             <span className="text-2xl font-bold tracking-tight text-ink">FirstGear</span>

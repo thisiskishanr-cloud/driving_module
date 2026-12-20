@@ -34,15 +34,15 @@ export function BrandMark({ className = "h-7 w-7" }: { className?: string }) {
       aria-hidden="true"
       className={className}
     >
-      <circle cx="16" cy="16" r="14" fill="#F2A81D" />
-      <circle cx="16" cy="16" r="6" fill="#FAF6EF" />
+      <circle cx="16" cy="16" r="14" fill="#121214" />
+      <circle cx="16" cy="16" r="6" fill="#FFFFFF" />
       <path
         d="M16 4.5v3M16 24.5v3M4.5 16h3M24.5 16h3M7.9 7.9l2.1 2.1M22 22l2.1 2.1M24.1 7.9L22 10M10 22l-2.1 2.1"
-        stroke="#1C2420"
-        strokeWidth="2.2"
+        stroke="#FFFFFF"
+        strokeWidth="2.1"
         strokeLinecap="round"
       />
-      <circle cx="16" cy="16" r="2.2" fill="#0E6B5C" />
+      <circle cx="16" cy="16" r="2.6" fill="#E8262F" />
     </svg>
   );
 }
@@ -96,9 +96,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const navItems = NAV.filter((n) => n.show(me.role));
 
   return (
-    <div className="min-h-screen bg-cream text-ink">
-      <div className="mx-auto max-w-7xl px-3 pt-3 sm:px-6 sm:pt-4">
-        <header className="rounded-[20px] bg-card px-4 py-3 shadow-soft sm:px-5">
+    <div className="ln-bg min-h-screen text-ink">
+      <div className="mx-auto max-w-7xl px-3 pt-3 sm:px-6 sm:pt-5">
+        <header className="ln-glass rounded-[28px] px-4 py-3 sm:px-6">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-5">
               <Link href="/timetable" className="flex items-center gap-2.5 text-lg font-bold tracking-tight text-ink">
@@ -115,7 +115,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
                       href={n.href}
                       aria-current={active ? "page" : undefined}
                       className={`rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors ${
-                        active ? "bg-primary text-white" : "text-ink-muted hover:bg-cream hover:text-ink"
+                        active ? "bg-onyx text-white shadow-soft" : "text-ink-muted hover:bg-mist hover:text-ink"
                       }`}
                     >
                       {n.label}
@@ -178,7 +178,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
                       href={n.href}
                       aria-current={active ? "page" : undefined}
                       className={`rounded-full px-3.5 py-2 text-sm font-medium ${
-                        active ? "bg-primary text-white" : "text-ink-muted hover:bg-cream hover:text-ink"
+                        active ? "bg-onyx text-white" : "text-ink-muted hover:bg-mist hover:text-ink"
                       }`}
                     >
                       {n.label}

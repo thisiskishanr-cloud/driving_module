@@ -1,31 +1,31 @@
 @import "tailwindcss";
 
 @theme {
-  --color-cream: #FAF6EF;
-  --color-cream-dark: #F2ECE1;
+  --color-cream: #EFEFF1;
+  --color-cream-dark: #E5E5E9;
   --color-card: #FFFFFF;
-  --color-ink: #1C2420;
-  --color-ink-muted: #525E58;
-  --color-line: #E6DFD3;
+  --color-ink: #121214;
+  --color-ink-muted: #5F5F66;
+  --color-line: #E6E6E9;
 
-  --color-primary: #0E6B5C;
-  --color-primary-hover: #0A5448;
-  --color-accent: #F2A81D;
+  --color-primary: #E8262F;
+  --color-primary-hover: #C81B23;
+  --color-accent: #121214;
 
   --color-mint: #D9EFE3;
   --color-butter: #FBEBC8;
-  --color-rose: #F9DEDC;
+  --color-rose: #FDECEC;
   --color-lavender: #E4DEF7;
   --color-sky: #DCEBF9;
   --color-peach: #FBE3D3;
 
-  --radius-card: 20px;
+  --radius-card: 24px;
   --radius-button: 12px;
 
-  --shadow-soft: 0 4px 20px -2px rgb(28 36 32 / 0.06), 0 1px 3px rgb(28 36 32 / 0.04);
-  --shadow-float: 0 10px 30px -6px rgb(28 36 32 / 0.08), 0 2px 6px rgb(28 36 32 / 0.04);
+  --shadow-soft: 0 0 0 1px rgb(18 18 20 / 0.04), 0 18px 40px -26px rgb(18 18 20 / 0.25);
+  --shadow-float: 0 0 0 1px rgb(18 18 20 / 0.05), 0 26px 50px -28px rgb(18 18 20 / 0.34);
 
-  /* Learner interface: red / black / white */
+  /* Learner & unified studio palette: red / black / white */
   --color-racing: #E8262F;
   --color-racing-dark: #C81B23;
   --color-racing-soft: #FDECEC;
@@ -57,8 +57,8 @@
 .buffer-stripes {
   background-image: repeating-linear-gradient(
     45deg,
-    rgb(14 107 92 / 0.1) 0 5px,
-    rgb(250 246 239 / 0.7) 5px 10px
+    rgb(18 18 20 / 0.07) 0 5px,
+    rgb(243 243 245 / 0.85) 5px 10px
   );
 }
 
