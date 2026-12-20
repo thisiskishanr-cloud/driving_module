@@ -434,6 +434,10 @@ function InstructorRatings() {
   const [dateFilter, setDateFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | "pending" | "rated">("all");
   const [selected, setSelected] = useState<RateableLesson | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const [uploadLearnerId, setUploadLearnerId] = useState("");
+  const [uploadLessonId, setUploadLessonId] = useState("");
   const [scores, setScores] = useState<Partial<Record<Skill, number>>>({});
   const [comment, setComment] = useState("");
   const [error, setError] = useState<unknown>(null);
@@ -476,11 +480,14 @@ function InstructorRatings() {
     setBusy(true);
     setError(null);
     try {
-      await api("/progress/ratings", {
-        method: "POST",
+      const alreadyRated = Boolean(ratingsByLesson[selected.lesson_id]);
+      await api(alreadyRated ? `/progress/ratings/${selected.lesson_id}` : "/progress/ratings", {
+        method: alreadyRated ? "PUT" : "POST",
         body: { lesson_id: selected.lesson_id, ...scores, comment: comment || null },
       });
       setSelected(null);
+      setEditing(false);
+      setUploadOpen(false);
       setScores({});
       setComment("");
       await load();
@@ -490,6 +497,37 @@ function InstructorRatings() {
       setBusy(false);
     }
   }
+
+  function openUpload() {
+    const nextOpen = !uploadOpen;
+    setUploadOpen(nextOpen);
+    if (nextOpen) {
+      const firstLearner = learnerFilter || learnerOptions[0]?.[0] || "";
+      setUploadLearnerId(firstLearner);
+      const firstLesson = lessons.find((l) => l.learner_id === firstLearner && !l.rated)
+        ?? lessons.find((l) => l.learner_id === firstLearner)
+        ?? null;
+      setUploadLessonId(firstLesson?.lesson_id ?? "");
+      setSelected(firstLesson);
+      setEditing(true);
+      const existing = firstLesson ? ratingsByLesson[firstLesson.lesson_id] : undefined;
+      if (existing) {
+        const pre: Partial<Record<Skill, number>> = {};
+        for (const k of SKILLS) if (existing[k] != null) pre[k] = existing[k]!;
+        setScores(pre);
+        setComment(existing.comment ?? "");
+      } else {
+        setScores({});
+        setComment("");
+      }
+      setError(null);
+    }
+  }
+
+  const uploadLearnerLessons = useMemo(
+    () => lessons.filter((l) => l.learner_id === uploadLearnerId),
+    [lessons, uploadLearnerId],
+  );
 
   const skills = selected ? SKILLS.filter((k) => !(selected.vehicle_type === "two_wheeler" && k === "clutch")) : [];
   const existingReport = selected ? ratingsByLesson[selected.lesson_id] ?? null : null;
@@ -561,8 +599,94 @@ function InstructorRatings() {
               </button>
             ))}
           </div>
+
+          <button
+            type="button"
+            onClick={openUpload}
+            className="rounded-[12px] bg-primary px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-primary-hover"
+          >
+            {uploadOpen ? "Close upload" : "+ Upload class report"}
+          </button>
         </div>
       </div>
+
+      {uploadOpen && (
+        <div className="rounded-[20px] border border-line bg-card p-5 text-sm">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-semibold text-ink">Upload class report</h2>
+              <p className="text-xs text-ink-muted">Choose a learner and class date, then submit ratings below.</p>
+            </div>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block">
+              <span className="text-xs font-medium text-ink-muted">Learner</span>
+              <select
+                value={uploadLearnerId}
+                onChange={(e) => {
+                  const lid = e.target.value;
+                  setUploadLearnerId(lid);
+                  const match = lessons.find((l) => l.learner_id === lid && !l.rated)
+                    ?? lessons.find((l) => l.learner_id === lid)
+                    ?? null;
+                  setUploadLessonId(match?.lesson_id ?? "");
+                  setSelected(match);
+                  setEditing(true);
+                  const ex = match ? ratingsByLesson[match.lesson_id] : undefined;
+                  if (ex) {
+                    const pre: Partial<Record<Skill, number>> = {};
+                    for (const k of SKILLS) if (ex[k] != null) pre[k] = ex[k]!;
+                    setScores(pre);
+                    setComment(ex.comment ?? "");
+                  } else {
+                    setScores({});
+                    setComment("");
+                  }
+                }}
+                className="mt-1 w-full rounded-[12px] border border-line bg-cream/40 px-3 py-2 text-xs text-ink focus:border-primary focus:bg-card focus:outline-none"
+              >
+                {learnerOptions.length === 0 && <option value="">No taught learners yet</option>}
+                {learnerOptions.map(([id, name]) => (
+                  <option key={id} value={id}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block">
+              <span className="text-xs font-medium text-ink-muted">Class date &amp; time</span>
+              <select
+                value={uploadLessonId}
+                onChange={(e) => {
+                  const id = e.target.value;
+                  setUploadLessonId(id);
+                  const match = lessons.find((l) => l.lesson_id === id) ?? null;
+                  setSelected(match);
+                  setEditing(true);
+                  const ex = match ? ratingsByLesson[match.lesson_id] : undefined;
+                  if (ex) {
+                    const pre: Partial<Record<Skill, number>> = {};
+                    for (const k of SKILLS) if (ex[k] != null) pre[k] = ex[k]!;
+                    setScores(pre);
+                    setComment(ex.comment ?? "");
+                  } else {
+                    setScores({});
+                    setComment("");
+                  }
+                }}
+                className="mt-1 w-full rounded-[12px] border border-line bg-cream/40 px-3 py-2 text-xs text-ink focus:border-primary focus:bg-card focus:outline-none"
+              >
+                {uploadLearnerLessons.length === 0 && <option value="">No completed classes for this learner</option>}
+                {uploadLearnerLessons.map((l) => (
+                  <option key={l.lesson_id} value={l.lesson_id}>
+                    {istDate(l.starts_at)} {istTime(l.starts_at)} · {LESSON_TYPE_LABEL[l.lesson_type]} ({l.rated ? "Reported" : "Needs report"})
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        </div>
+      )}
 
       <div className="grid gap-5 lg:grid-cols-[1fr_380px]">
         <ul className="divide-y divide-line rounded-[20px] border border-line bg-card text-sm self-start">
@@ -588,7 +712,11 @@ function InstructorRatings() {
                 {l.rated ? (
                   <button
                     type="button"
-                    onClick={() => setSelected(l)}
+                    onClick={() => {
+                      setSelected(l);
+                      setEditing(false);
+                      setError(null);
+                    }}
                     className="rounded-full bg-mint px-2.5 py-0.5 text-xs font-semibold text-[#166534] hover:opacity-85"
                   >
                     View report
@@ -598,6 +726,7 @@ function InstructorRatings() {
                     type="button"
                     onClick={() => {
                       setSelected(l);
+                      setEditing(true);
                       setScores({});
                       setComment("");
                       setError(null);
@@ -633,7 +762,7 @@ function InstructorRatings() {
               </button>
             </div>
 
-            {existingReport ? (
+            {existingReport && !editing ? (
               <div className="space-y-2.5 border-t border-line pt-3">
                 {skills.map((k) => (
                   <div key={k} className="flex items-center justify-between text-xs">
@@ -646,6 +775,19 @@ function InstructorRatings() {
                 {existingReport.comment && (
                   <p className="rounded-[12px] bg-mist p-3 text-xs text-ink">{existingReport.comment}</p>
                 )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    const pre: Partial<Record<Skill, number>> = {};
+                    for (const k of SKILLS) if (existingReport[k] != null) pre[k] = existingReport[k]!;
+                    setScores(pre);
+                    setComment(existingReport.comment ?? "");
+                    setEditing(true);
+                  }}
+                  className="mt-2 w-full rounded-[12px] border border-line bg-card py-2 text-xs font-semibold text-ink hover:bg-mist"
+                >
+                  Edit / Re-upload report
+                </button>
               </div>
             ) : (
               <>
