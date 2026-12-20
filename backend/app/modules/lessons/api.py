@@ -101,6 +101,11 @@ def update_instructor(instructor_id: uuid.UUID, body: InstructorUpdate, ctx: Con
     return service.update_instructor(ctx, instructor_id, body)
 
 
+@router.delete("/instructors/{instructor_id}", status_code=status.HTTP_204_NO_CONTENT, tags=["resources"])
+def delete_instructor(instructor_id: uuid.UUID, ctx: Context = Depends(get_ctx)):
+    service.delete_instructor(ctx, instructor_id)
+
+
 @router.get("/vehicles", response_model=list[VehicleOut], tags=["resources"])
 def list_vehicles(include_inactive: bool = False, ctx: Context = Depends(get_ctx)):
     return service.list_vehicles(ctx, include_inactive)

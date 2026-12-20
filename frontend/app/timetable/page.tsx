@@ -48,6 +48,8 @@ export default function TimetablePage() {
   const [selected, setSelected] = useState<Lesson | null>(null);
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [addInstructorOpen, setAddInstructorOpen] = useState(false);
+  const [confirmInstructor, setConfirmInstructor] = useState<Instructor | null>(null);
+  const [deletingInstructor, setDeletingInstructor] = useState(false);
   const [myLeaves, setMyLeaves] = useState<Absence[]>([]);
   const [error, setError] = useState<unknown>(null);
   const [loading, setLoading] = useState(true);
@@ -85,6 +87,22 @@ export default function TimetablePage() {
     () => lessons.filter((l) => showCancelled || l.status !== "cancelled"),
     [lessons, showCancelled],
   );
+
+  async function handleDeleteInstructor() {
+    if (!confirmInstructor) return;
+    setDeletingInstructor(true);
+    setError(null);
+    try {
+      await api<void>(`/instructors/${confirmInstructor.id}`, { method: "DELETE" });
+      setConfirmInstructor(null);
+      await load();
+    } catch (e) {
+      setError(e);
+      setConfirmInstructor(null);
+    } finally {
+      setDeletingInstructor(false);
+    }
+  }
   const weekday = (new Date(`${day}T12:00:00+05:30`).getUTCDay() + 6) % 7; // 0 = Monday
   const columns = useMemo(() => {
     const countByIns = new Map<string, number>();
@@ -240,8 +258,34 @@ export default function TimetablePage() {
               return (
                 <div key={ins.id} className="w-44 min-w-[176px] flex-1 shrink-0 border-r border-line last:border-r-0">
                   <div className="h-14 border-b border-line px-3 py-2">
-                    <div className="truncate text-sm font-semibold text-ink">
-                      {ins.full_name} {ins.gender === "female" && <span title="Woman instructor">♀</span>}
+                    <div className="flex items-center justify-between gap-1">
+                      <div className="truncate text-sm font-semibold text-ink">
+                        {ins.full_name} {ins.gender === "female" && <span title="Woman instructor">♀</span>}
+                      </div>
+                      {isStaff(me) && (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmInstructor(ins)}
+                          aria-label={`Delete ${ins.full_name}`}
+                          title="Remove instructor"
+                          className="shrink-0 rounded-[8px] p-1 text-ink-muted transition-colors hover:bg-rose hover:text-ink"
+                        >
+                          <svg
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="1.8"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            className="h-3.5 w-3.5"
+                            aria-hidden="true"
+                          >
+                            <path d="M3 6h18" />
+                            <path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2" />
+                            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                          </svg>
+                        </button>
+                      )}
                     </div>
                     <div className="mt-0.5 text-[11px] text-ink-muted">
                       {off ? "Weekly off" : `${ins.shift_start.slice(0, 5)}–${ins.shift_end.slice(0, 5)}`} ·{" "}
@@ -285,6 +329,43 @@ export default function TimetablePage() {
         )}
       </div>
       <AddInstructorModal open={addInstructorOpen} onClose={() => setAddInstructorOpen(false)} onCreated={load} />
+      {confirmInstructor && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-instructor-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+        >
+          <div className="w-full max-w-md space-y-4 rounded-[20px] border border-line bg-card p-6 shadow-xl">
+            <h2 id="delete-instructor-title" className="text-lg font-semibold text-ink">
+              Remove instructor?
+            </h2>
+            <p className="text-sm leading-relaxed text-ink-muted">
+              Are you sure you want to remove{" "}
+              <span className="font-semibold text-ink">{confirmInstructor.full_name}</span>? Any scheduled lessons with
+              them will be cancelled, and they will be removed from Timetable, Book lesson preferences, and Fleet.
+            </p>
+            <div className="flex justify-end gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setConfirmInstructor(null)}
+                disabled={deletingInstructor}
+                className="rounded-[12px] border border-line bg-cream px-4 py-2 text-sm font-medium text-ink transition-colors hover:bg-cream-dark disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleDeleteInstructor}
+                disabled={deletingInstructor}
+                className="rounded-[12px] bg-red-700 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-red-800 disabled:opacity-50"
+              >
+                {deletingInstructor ? "Removing…" : "Yes, remove"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -32,12 +32,13 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
-from sqlalchemy import false, func, select
+from sqlalchemy import false, func, select, update
 from sqlalchemy.exc import IntegrityError
 
 from app.core import users
 from app.core.context import Context
 from app.core.errors import DomainError, NotFound, RuleViolation, translate_integrity_error
+from app.core.models import Base, User
 from app.core.principal import Role
 from app.core.timeutil import ist_date, ist_datetime, ist_day_bounds, to_ist, to_utc
 from app.modules.courses import service as courses
@@ -109,6 +110,38 @@ def update_instructor(ctx: Context, instructor_id: uuid.UUID, data: InstructorUp
         raise RuleViolation("VALIDATION_ERROR", "shift_end must be after shift_start.")
     ctx.db.flush()
     return obj
+
+
+def delete_instructor(ctx: Context, instructor_id: uuid.UUID) -> None:
+    ctx.require("lessons.instructors.write")
+    obj = get_instructor(ctx, instructor_id)
+    now = ctx.now
+    obj.is_active = False
+
+    if obj.user_id is not None:
+        user = ctx.db.get(User, obj.user_id)
+        if user is not None and user.deleted_at is None:
+            user.is_active = False
+            user.deleted_at = now
+
+    scheduled = ctx.db.scalars(
+        select(Lesson).where(Lesson.instructor_id == obj.id, Lesson.status == "scheduled")
+    ).all()
+    for ls in scheduled:
+        cancel_lesson(ctx, ls.id, reason="Instructor removed")
+
+    tables = Base.metadata.tables
+    for name in ("instructor_absences", "office_queue_items", "slot_offers"):
+        if name in tables:
+            tbl = tables[name]
+            if "instructor_id" in tbl.c and "deleted_at" in tbl.c:
+                ctx.db.execute(
+                    update(tbl)
+                    .where(tbl.c.instructor_id == obj.id, tbl.c.deleted_at.is_(None))
+                    .values(deleted_at=now)
+                )
+
+    ctx.db.flush()
 
 
 def list_vehicles(ctx: Context, include_inactive: bool = False):
