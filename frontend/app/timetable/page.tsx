@@ -9,7 +9,7 @@ import { LESSON_TYPE_LABEL, type Instructor, type Lesson, type WaitlistEntry } f
 
 const OPEN = 6 * 60;
 const CLOSE = 20 * 60;
-const PX_PER_MIN = 1.15;
+const PX_PER_MIN = 1.35;
 const HOURS = Array.from({ length: (CLOSE - OPEN) / 60 + 1 }, (_, i) => OPEN / 60 + i);
 
 const STATUS_STYLE: Record<Lesson["status"], string> = {
@@ -79,15 +79,25 @@ export default function TimetablePage() {
     () => lessons.filter((l) => showCancelled || l.status !== "cancelled"),
     [lessons, showCancelled],
   );
+  const weekday = (new Date(`${day}T12:00:00+05:30`).getUTCDay() + 6) % 7; // 0 = Monday
   const columns = useMemo(() => {
+    const countByIns = new Map<string, number>();
+    for (const l of visible) countByIns.set(l.instructor.id, (countByIns.get(l.instructor.id) ?? 0) + 1);
+
     if (me?.role === "instructor" || me?.role === "learner") {
-      const ids = new Set(lessons.map((l) => l.instructor.id));
-      const own = instructors.filter((i) => ids.has(i.id));
+      const own = instructors.filter((i) => countByIns.has(i.id));
       return own.length ? own : instructors;
     }
-    return instructors;
-  }, [instructors, lessons, me]);
-  const weekday = (new Date(`${day}T12:00:00+05:30`).getUTCDay() + 6) % 7; // 0 = Monday
+    return [...instructors].sort((a, b) => {
+      const ca = countByIns.get(a.id) ?? 0;
+      const cb = countByIns.get(b.id) ?? 0;
+      if (ca !== cb) return cb - ca;
+      const aOff = a.weekly_off === weekday ? 1 : 0;
+      const bOff = b.weekly_off === weekday ? 1 : 0;
+      if (aOff !== bOff) return aOff - bOff;
+      return a.full_name.localeCompare(b.full_name);
+    });
+  }, [instructors, visible, me, weekday]);
 
   const summary = useMemo(() => {
     const active = lessons.filter((l) => l.status !== "cancelled");
@@ -180,7 +190,7 @@ export default function TimetablePage() {
       <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
         <div className="min-w-0 flex-1 overflow-x-auto rounded-[20px] border border-line bg-card p-3 sm:p-4">
           <div className="flex min-w-max">
-            <div className="w-14 shrink-0 border-r border-line">
+            <div className="sticky left-0 z-10 w-14 shrink-0 border-r border-line bg-card">
               <div className="h-14 border-b border-line" />
               <div className="relative" style={{ height: (CLOSE - OPEN) * PX_PER_MIN }}>
                 {HOURS.map((h) => (
@@ -201,7 +211,7 @@ export default function TimetablePage() {
               const s = Math.max(toMin(ins.shift_start), OPEN);
               const e = Math.min(toMin(ins.shift_end), CLOSE);
               return (
-                <div key={ins.id} className="w-48 shrink-0 border-r border-line last:border-r-0">
+                <div key={ins.id} className="w-44 min-w-[176px] flex-1 shrink-0 border-r border-line last:border-r-0">
                   <div className="h-14 border-b border-line px-3 py-2">
                     <div className="truncate text-sm font-semibold text-ink">
                       {ins.full_name} {ins.gender === "female" && <span title="Woman instructor">♀</span>}
@@ -241,18 +251,11 @@ export default function TimetablePage() {
             })}
           </div>
         </div>
-        <aside className="w-full shrink-0 lg:w-80">
-          {selected ? (
+        {selected && (
+          <aside className="w-full shrink-0 lg:w-80">
             <LessonPanel lesson={selected} onChanged={load} onClose={() => setSelected(null)} />
-          ) : (
-            <div className="rounded-[20px] border border-line bg-card p-5 text-sm text-ink-muted">
-              <div className="text-xs font-semibold text-ink">Lesson details</div>
-              <p className="mt-1.5">
-                {visible.length} lesson{visible.length === 1 ? "" : "s"} shown. Select any block on the grid to inspect or update.
-              </p>
-            </div>
-          )}
-        </aside>
+          </aside>
+        )}
       </div>
     </div>
   );
