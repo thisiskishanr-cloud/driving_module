@@ -42,7 +42,7 @@ export function BrandMark({ className = "h-7 w-7" }: { className?: string }) {
         strokeWidth="2.1"
         strokeLinecap="round"
       />
-      <circle cx="16" cy="16" r="2.6" fill="#E8262F" />
+      <circle cx="16" cy="16" r="2.6" fill="#B81D24" />
     </svg>
   );
 }

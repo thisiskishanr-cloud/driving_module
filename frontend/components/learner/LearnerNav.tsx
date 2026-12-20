@@ -74,7 +74,7 @@ export function LearnerNav({ me, onLogout }: { me: Me; onLogout: () => void }) {
               >
                 <Icon
                   className={`h-[22px] w-[22px] transition-transform duration-300 group-hover:scale-110 ${
-                    active ? "text-[#ff4d55]" : "text-slate-500"
+                    active ? "text-[#D9383E]" : "text-slate-500"
                   }`}
                 />
                 <span className="hidden sm:inline">{label}</span>

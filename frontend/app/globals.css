@@ -10,7 +10,7 @@
 
   --color-primary: #121214;
   --color-primary-hover: #2A2A2E;
-  --color-accent: #E8262F;
+  --color-accent: #B81D24;
 
   --color-mint: #EBF5EF;
   --color-butter: #FBF4E4;
@@ -25,9 +25,9 @@
   --shadow-soft: 0 0 0 1px rgb(18 18 20 / 0.04), 0 18px 40px -26px rgb(18 18 20 / 0.25);
   --shadow-float: 0 0 0 1px rgb(18 18 20 / 0.05), 0 26px 50px -28px rgb(18 18 20 / 0.34);
 
-  /* Learner & unified studio palette: red / black / white */
-  --color-racing: #E8262F;
-  --color-racing-dark: #C81B23;
+  /* Learner & unified studio palette: dark red / black / white */
+  --color-racing: #B81D24;
+  --color-racing-dark: #8E141A;
   --color-racing-soft: #FDECEC;
   --color-onyx: #121214;
   --color-onyx-soft: #2A2A2E;
@@ -107,7 +107,7 @@ progress.fg-progress::-moz-progress-bar {
   --shadow-float: 0 0 0 1px rgb(18 18 20 / 0.05), 0 26px 50px -28px rgb(18 18 20 / 0.38);
   background:
     radial-gradient(1100px 520px at 6% -10%, rgb(255 255 255 / 0.95), transparent 60%),
-    radial-gradient(900px 560px at 100% -4%, rgb(232 38 47 / 0.06), transparent 60%),
+    radial-gradient(900px 560px at 100% -4%, rgb(184 29 36 / 0.05), transparent 60%),
     radial-gradient(1000px 520px at 50% 112%, rgb(18 18 20 / 0.05), transparent 60%),
     #efeff1;
 }
@@ -133,22 +133,22 @@ progress.fg-progress::-moz-progress-bar {
 /* black tile with a faint red glow, like the reference's dark promo card */
 .ln-dark {
   background:
-    radial-gradient(120% 140% at 100% 0%, rgb(232 38 47 / 0.32), transparent 55%),
+    radial-gradient(120% 140% at 100% 0%, rgb(184 29 36 / 0.28), transparent 55%),
     linear-gradient(160deg, #1f1f24 0%, #0b0b0d 100%);
   box-shadow: 0 1px 0 rgb(255 255 255 / 0.08) inset;
   color: #fff;
 }
 /* primary red action with a soft glow */
 .ln-red {
-  background: linear-gradient(180deg, #f0343c 0%, #dc1f28 100%);
+  background: linear-gradient(180deg, #c92027 0%, #9b151b 100%);
   color: #fff;
-  box-shadow: 0 1px 0 rgb(255 255 255 / 0.25) inset, 0 12px 26px -12px rgb(232 38 47 / 0.75);
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.2) inset, 0 12px 26px -12px rgb(184 29 36 / 0.65);
   transition: transform 0.35s cubic-bezier(0.22, 0.8, 0.24, 1), box-shadow 0.35s ease, filter 0.35s ease;
 }
 .ln-red:hover:not(:disabled) {
   transform: translateY(-1px);
   filter: brightness(1.05);
-  box-shadow: 0 1px 0 rgb(255 255 255 / 0.25) inset, 0 16px 32px -12px rgb(232 38 47 / 0.85);
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.2) inset, 0 16px 32px -12px rgb(184 29 36 / 0.75);
 }
 /* the active navigation pill glides between items */
 .ln-nav-pill {
