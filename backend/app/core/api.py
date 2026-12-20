@@ -15,6 +15,7 @@ from app.core.context import Context
 from app.core.deps import get_ctx, get_db
 from app.core.errors import NotFound
 from app.core.models import AuditLog, OutboxEvent
+from app.core.principal import Role
 from app.core.schemas import ERROR_RESPONSES, OutSchema, Page, UTCDateTime
 from app.core.timeutil import SystemClock
 
