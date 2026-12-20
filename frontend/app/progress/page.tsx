@@ -12,6 +12,7 @@ import {
   SKILL_LABEL,
   SKILLS,
   type Learner,
+  type Lesson,
   type Page,
   type PracticeAttempt,
   type ProgressSummary,
@@ -250,7 +251,11 @@ function PracticeTest({ onFinished }: { onFinished: () => void }) {
 // Instructor: rate own completed lessons
 // =========================================================================================
 function InstructorRatings() {
+  const [tab, setTab] = useState<"reports" | "learner_progress">("reports");
   const [lessons, setLessons] = useState<RateableLesson[]>([]);
+  const [assignedLearners, setAssignedLearners] = useState<{ id: string; name: string }[]>([]);
+  const [reviewLearnerId, setReviewLearnerId] = useState("");
+  const [reviewSummary, setReviewSummary] = useState<ProgressSummary | null>(null);
   const [ratingsByLesson, setRatingsByLesson] = useState<Record<string, SkillRating>>({});
   const [learnerFilter, setLearnerFilter] = useState("");
   const [dateFilter, setDateFilter] = useState("");
@@ -267,12 +272,22 @@ function InstructorRatings() {
 
   const load = useCallback(async () => {
     try {
-      const [ls, rs] = await Promise.all([
+      const [ls, rs, allLessons] = await Promise.all([
         api<RateableLesson[]>("/progress/rateable-lessons"),
         api<SkillRating[]>("/progress/ratings"),
+        api<Lesson[]>("/lessons"),
       ]);
       setLessons(ls);
       setRatingsByLesson(Object.fromEntries(rs.map((r) => [r.lesson_id, r])));
+      const learnerMap = new Map<string, string>();
+      for (const l of allLessons) {
+        if (l.status !== "cancelled") learnerMap.set(l.learner.id, l.learner.name);
+      }
+      const list = [...learnerMap.entries()]
+        .map(([id, name]) => ({ id, name }))
+        .sort((a, b) => a.name.localeCompare(b.name));
+      setAssignedLearners(list);
+      setReviewLearnerId((cur) => cur || list[0]?.id || "");
     } catch (e) {
       setError(e);
     }
@@ -280,6 +295,12 @@ function InstructorRatings() {
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    if (tab !== "learner_progress" || !reviewLearnerId) return;
+    setReviewSummary(null);
+    api<ProgressSummary>(`/progress/learners/${reviewLearnerId}`).then(setReviewSummary).catch(setError);
+  }, [tab, reviewLearnerId]);
 
   const learnerOptions = useMemo(() => {
     const map = new Map<string, string>();
@@ -362,11 +383,50 @@ function InstructorRatings() {
             Class progress reports
           </h1>
           <p className="mt-1 text-sm text-ink-muted">
-            Add or review datewise progress reports for any previous session you taught.
+            {tab === "reports"
+              ? "Add or review datewise progress reports for any previous session you taught."
+              : "Review full progress and ratings from previous instructors for learners assigned to you."}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1 rounded-[12px] border border-line bg-card p-1">
+            <button
+              type="button"
+              onClick={() => setTab("reports")}
+              className={`rounded-[8px] px-3 py-1 text-xs font-medium transition-colors ${
+                tab === "reports" ? "bg-onyx text-white" : "text-ink-muted hover:text-ink"
+              }`}
+            >
+              Class reports
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab("learner_progress")}
+              className={`rounded-[8px] px-3 py-1 text-xs font-medium transition-colors ${
+                tab === "learner_progress" ? "bg-onyx text-white" : "text-ink-muted hover:text-ink"
+              }`}
+            >
+              Learner progress
+            </button>
+          </div>
+
+          {tab === "learner_progress" ? (
+            <select
+              aria-label="Select assigned learner"
+              value={reviewLearnerId}
+              onChange={(e) => setReviewLearnerId(e.target.value)}
+              className="rounded-[12px] border border-line bg-card px-3 py-2 text-xs font-medium text-ink focus:border-primary focus:outline-none"
+            >
+              {assignedLearners.length === 0 && <option value="">No assigned learners</option>}
+              {assignedLearners.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.name}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <>
           <select
             aria-label="Filter by learner"
             value={learnerFilter}
@@ -429,8 +489,28 @@ function InstructorRatings() {
           >
             {uploadOpen ? "Close upload" : "+ Upload class report"}
           </button>
+            </>
+          )}
         </div>
       </div>
+
+      {tab === "learner_progress" ? (
+        <>
+          <ErrorBox error={error} />
+          {assignedLearners.length === 0 ? (
+            <div className="rounded-[20px] border border-line bg-card p-8 text-center text-sm text-ink-muted">
+              No learners are currently assigned to you.
+            </div>
+          ) : reviewSummary ? (
+            <ProgressReportView s={reviewSummary} />
+          ) : (
+            <div className="rounded-[20px] border border-line bg-card p-8 text-center text-sm text-ink-muted">
+              Loading learner progress…
+            </div>
+          )}
+        </>
+      ) : (
+        <>
 
       {uploadOpen && (
         <div className="rounded-[20px] border border-line bg-card p-5 text-sm">
@@ -652,6 +732,8 @@ function InstructorRatings() {
           </div>
         )}
       </div>
+        </>
+      )}
     </div>
   );
 }

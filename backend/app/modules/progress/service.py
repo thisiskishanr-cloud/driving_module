@@ -63,17 +63,30 @@ def _visible_ratings(ctx: Context):
     return q.where(SkillRating.instructor_id == _require_instructor(ctx).id)
 
 
+def _instructor_assigned_to_learner(ctx: Context, learner_id: uuid.UUID) -> bool:
+    return any(ls.status != "cancelled" for ls in lessons.list_lessons(ctx, learner_id=learner_id))
+
+
 def _visible_attempts(ctx: Context):
     q = select(PracticeAttempt)
     if ctx.can("progress.read_all"):
+        return q
+    if ctx.role == Role.instructor:
+        ctx.require("progress.read_rated")
         return q
     ctx.require("progress.read_own")
     return q.where(PracticeAttempt.learner_id == learners.require_own_learner(ctx).id)
 
 
 def _readable_learner(ctx: Context, learner_id: uuid.UUID) -> Learner:
-    """Owner/office: any learner of the branch. Learner: only themselves (else 404)."""
+    """Owner/office: any learner of the branch. Assigned instructor: their learners. Learner/parent: themselves."""
     if ctx.can("progress.read_all"):
+        return learners.get_learner(ctx, learner_id)
+    if ctx.role == Role.instructor:
+        ctx.require("progress.read_rated")
+        _require_instructor(ctx)
+        if not _instructor_assigned_to_learner(ctx, learner_id):
+            raise PermissionDenied("FORBIDDEN", "You can only view progress for learners assigned to you.")
         return learners.get_learner(ctx, learner_id)
     ctx.require("progress.read_own")
     own = learners.require_own_learner(ctx)
@@ -135,6 +148,16 @@ def update_rating(ctx: Context, lesson_id: uuid.UUID, data: SkillRatingIn) -> Sk
 
 
 def list_ratings(ctx: Context, *, learner_id: uuid.UUID | None = None) -> list[SkillRating]:
+    if ctx.role == Role.instructor and learner_id is not None:
+        ctx.require("progress.read_rated")
+        _require_instructor(ctx)
+        if not _instructor_assigned_to_learner(ctx, learner_id):
+            return []
+        return list(ctx.db.scalars(
+            select(SkillRating)
+            .where(SkillRating.learner_id == learner_id)
+            .order_by(SkillRating.lesson_starts_at.desc(), SkillRating.id)
+        ).all())
     q = _visible_ratings(ctx)
     if learner_id:
         q = q.where(SkillRating.learner_id == learner_id)
