@@ -534,6 +534,7 @@ function NewCase({ onCreated, existing }: { onCreated: () => void; existing: Set
 // Learner portal
 // =========================================================================================
 function MyLicence() {
+  const { me } = useAuth();
   const [cases, setCases] = useState<LicenceCase[]>([]);
   const [error, setError] = useState<unknown>(null);
   const [loading, setLoading] = useState(true);
@@ -565,8 +566,16 @@ function MyLicence() {
     return idx >= 0 ? idx : 0;
   };
 
+  const holderName = me?.full_name ?? "Learner";
+  const initials = holderName
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() ?? "")
+    .join("");
+
   return (
-    <div className="mx-auto max-w-4xl space-y-5">
+    <div className="mx-auto max-w-4xl space-y-6">
       <div className="flex flex-wrap items-center gap-4">
         <span className="grid h-12 w-12 shrink-0 place-items-center rounded-[16px] bg-onyx text-white shadow-[0_10px_22px_-12px_rgb(18_18_20/0.7)] sm:h-14 sm:w-14">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-6 w-6 sm:h-7 sm:w-7" aria-hidden="true">
@@ -586,7 +595,7 @@ function MyLicence() {
       <ErrorBox error={error} />
 
       {loading && cases.length === 0 ? (
-        <div className="ln-card h-64 animate-pulse rounded-[32px] p-6" />
+        <div className="ln-card h-72 animate-pulse rounded-[32px] p-6" />
       ) : cases.length === 0 ? (
         <div className="ln-card rounded-[32px] p-10 text-center">
           <p className="text-base font-semibold text-slate-900">No licence case yet</p>
@@ -606,26 +615,167 @@ function MyLicence() {
               ? `Expired ${-badge.days_left}d ago`
               : badge.days_left === 0
                 ? "Expires today"
-                : `${badge.days_left} days left`
+                : `${badge.days_left}d left`
             : null;
+          const isDl = Boolean(c.dl_number);
+          const classCode = c.vehicle_class === "two_wheeler" ? "MCWG" : "LMV";
 
           return (
-            <section key={c.id} className="ln-card space-y-5 rounded-[32px] p-5 sm:p-7">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Enrolled course</div>
-                  <h2 className="mt-0.5 text-[22px] font-semibold tracking-tight text-slate-900 sm:text-[26px]">
-                    {c.course_name}
-                  </h2>
+            <div key={c.id} className="space-y-5">
+              {/* Physical Smart-Card Driving Licence Layout */}
+              <section className="ln-card overflow-hidden rounded-[28px] border border-neutral-200/80">
+                {/* Dark top authority banner like a real RTO smart card */}
+                <div className="ln-dark relative flex flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-7">
+                  <div className="flex items-center gap-3.5">
+                    {/* Metallic smart-card EMV chip */}
+                    <svg viewBox="0 0 38 28" className="h-7 w-9 shrink-0 rounded-[5px] shadow-sm" aria-hidden="true">
+                      <defs>
+                        <linearGradient id={`chip-${c.id}`} x1="0" y1="0" x2="1" y2="1">
+                          <stop offset="0%" stopColor="#f3e5ab" />
+                          <stop offset="50%" stopColor="#d4af37" />
+                          <stop offset="100%" stopColor="#aa8220" />
+                        </linearGradient>
+                      </defs>
+                      <rect width="38" height="28" rx="5" fill={`url(#chip-${c.id})`} />
+                      <path d="M0 10h12M0 18h12M26 10h12M26 18h12M12 0v28M26 0v28M12 14h14" stroke="#7c5d12" strokeWidth="1.2" opacity="0.65" />
+                    </svg>
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="h-1.5 w-1.5 rounded-full bg-racing" />
+                        <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-white/65">
+                          FirstGear · Kerala RTO
+                        </span>
+                      </div>
+                      <div className="text-sm font-semibold tracking-wide text-white sm:text-base">
+                        {isDl ? "DRIVING LICENCE" : "LEARNER’S LICENCE"}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {badgeText && (
+                      <span
+                        className={`rounded-full px-3 py-1 text-[11px] font-semibold ${
+                          badge?.level === "expired" || badge?.level === "critical"
+                            ? "bg-racing text-white"
+                            : "bg-white/15 text-white"
+                        }`}
+                      >
+                        LL · {badgeText}
+                      </span>
+                    )}
+                    <span className={`rounded-full px-3 py-1 text-[11px] font-semibold text-ink ${col?.headerBg ?? "bg-white"}`}>
+                      {col?.label}
+                    </span>
+                  </div>
                 </div>
-                <span className={`rounded-full px-3.5 py-1.5 text-xs font-semibold text-ink ${col?.headerBg ?? "bg-mist"}`}>
-                  {col?.label}
-                </span>
-              </div>
 
-              {/* 4-step milestone bar */}
-              <div className="rounded-[22px] bg-mist/70 p-4 sm:p-5">
-                <div className="grid grid-cols-4 gap-2">
+                {/* Racing-red security stripe */}
+                <div className="h-[3px] w-full bg-gradient-to-r from-racing via-racing/70 to-onyx" />
+
+                {/* Smart-Card Body: Photo + Holder on left, Official Licence Fields on right */}
+                <div className="relative bg-gradient-to-br from-white via-white to-mist/70 p-5 sm:p-7">
+                  <div className="grid gap-6 sm:grid-cols-[156px_1fr]">
+                    {/* Portrait / Holder column */}
+                    <div className="flex flex-row items-center gap-4 sm:flex-col sm:items-stretch sm:gap-3">
+                      <div className="relative grid h-24 w-24 shrink-0 place-items-center overflow-hidden rounded-[18px] border border-neutral-200 bg-mist sm:h-40 sm:w-full">
+                        <div className="flex flex-col items-center">
+                          <div className="grid h-12 w-12 place-items-center rounded-full bg-onyx text-sm font-bold tracking-wider text-white sm:h-14 sm:w-14 sm:text-base">
+                            {initials || "FG"}
+                          </div>
+                          <span className="mt-2 rounded-full bg-white px-2.5 py-0.5 font-mono text-[10px] font-semibold tracking-widest text-slate-600 shadow-xs">
+                            {classCode}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="min-w-0 sm:text-center">
+                        <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Holder</div>
+                        <div className="truncate text-sm font-semibold text-slate-900">{holderName}</div>
+                        <div className="truncate text-xs text-slate-500">{c.course_name}</div>
+                      </div>
+                    </div>
+
+                    {/* Official Licence Details */}
+                    <div className="flex flex-col justify-between gap-5">
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <div className="sm:col-span-2">
+                          <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">
+                            {isDl ? "Driving Licence No." : "Learner’s Licence No."}
+                          </div>
+                          <div className="mt-0.5 font-mono text-[22px] font-bold tracking-tight text-slate-900 sm:text-[26px]">
+                            {c.dl_number ?? c.ll_number ?? "PENDING ISSUE"}
+                          </div>
+                        </div>
+
+                        <div>
+                          <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">Issue date</div>
+                          <div className="mt-0.5 text-sm font-semibold text-slate-900">
+                            {c.ll_issue_date ? fmtDate(c.ll_issue_date) : "—"}
+                          </div>
+                        </div>
+
+                        <div>
+                          <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">Valid until</div>
+                          <div className="mt-0.5 text-sm font-semibold text-slate-900">
+                            {c.ll_expiry_date ? fmtDate(c.ll_expiry_date) : "—"}
+                          </div>
+                        </div>
+
+                        <div>
+                          <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">
+                            Class of vehicle
+                          </div>
+                          <div className="mt-0.5 text-sm font-semibold text-slate-900">
+                            {classCode} · {c.vehicle_class === "two_wheeler" ? "Two-Wheeler" : "Light Motor Vehicle"}
+                          </div>
+                        </div>
+
+                        <div>
+                          <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">
+                            RTO test window
+                          </div>
+                          <div className="mt-0.5 text-sm font-semibold text-slate-900">
+                            {c.earliest_test_date ? `${fmtDate(c.earliest_test_date)} → ${fmtDate(c.ll_expiry_date)}` : "—"}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Bottom smart-card strip: latest test + barcode graphic */}
+                      <div className="flex flex-wrap items-center justify-between gap-4 border-t border-neutral-200/80 pt-4">
+                        <div className="min-w-0">
+                          <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">
+                            Latest RTO test
+                          </div>
+                          {last ? (
+                            <div className="mt-0.5 text-xs font-medium text-slate-700">
+                              {istDate(last.starts_at)} · {istTime(last.starts_at)} · {last.vehicle_registration} ·{" "}
+                              <span className="font-semibold capitalize text-slate-900">{last.result}</span>
+                              {last.result === "pass" && !last.counts_as_pass && " (awaiting verification)"}
+                            </div>
+                          ) : (
+                            <div className="mt-0.5 text-xs font-medium text-slate-500">
+                              {c.test_window_open ? "Eligible to book RTO test" : "Not scheduled · 30-day wait active"}
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Decorative smart-card barcode */}
+                        <svg viewBox="0 0 96 24" className="h-6 w-24 shrink-0 text-slate-900/75" aria-hidden="true">
+                          <path
+                            d="M2 2v20M5 2v20M9 2v20M11 2v20M15 2v20M19 2v20M21 2v20M25 2v20M28 2v20M31 2v20M35 2v20M38 2v20M42 2v20M44 2v20M49 2v20M52 2v20M55 2v20M59 2v20M62 2v20M66 2v20M68 2v20M73 2v20M76 2v20M80 2v20M83 2v20M87 2v20M90 2v20M94 2v20"
+                            stroke="currentColor"
+                            strokeWidth="1.6"
+                          />
+                        </svg>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              {/* Milestone progress & actions below the licence card */}
+              <section className="ln-card space-y-4 rounded-[26px] p-5 sm:p-6">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Licence progress</div>
+                <div className="grid grid-cols-4 gap-2.5">
                   {STEPS.map((st, idx) => {
                     const done = idx < activeStep || c.column === "passed";
                     const current = idx === activeStep && c.column !== "passed";
@@ -646,110 +796,46 @@ function MyLicence() {
                     );
                   })}
                 </div>
-              </div>
 
-              {/* Dark hero + bento details */}
-              <div className="ln-inset grid overflow-hidden rounded-[26px] sm:grid-cols-[1.2fr_1fr_1fr]">
-                <div className="ln-dark flex flex-col justify-between gap-3 px-5 py-5 sm:px-6">
-                  <div>
-                    <div className="text-[12px] font-medium uppercase tracking-wider text-white/55">
-                      {c.dl_number ? "Driving licence" : "Learner's licence (LL)"}
-                    </div>
-                    <div className="mt-1 font-mono text-[20px] font-semibold tracking-tight text-white">
-                      {c.dl_number ?? c.ll_number ?? "Pending RTO issue"}
-                    </div>
-                    {c.ll_issue_date && (
-                      <div className="mt-1 text-xs text-white/65">Issued {fmtDate(c.ll_issue_date)}</div>
-                    )}
-                  </div>
-                  {badgeText && (
-                    <div>
-                      <span
-                        className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${
-                          badge?.level === "expired" || badge?.level === "critical"
-                            ? "bg-racing text-white"
-                            : "bg-white/15 text-white"
-                        }`}
+                {reportable && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-[18px] bg-mist px-4 py-3.5">
+                    <span className="text-xs font-medium text-slate-600">
+                      How did your test go? (The office still records the official RTO result.)
+                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        className="rounded-full bg-mint px-4 py-1.5 text-xs font-semibold text-ink transition-opacity hover:opacity-90"
+                        onClick={() => run(`/licence/cases/${c.id}/self-report`, { result: "pass" })}
                       >
-                        <span className="h-1.5 w-1.5 rounded-full bg-current" />
-                        LL · {badgeText}
-                      </span>
+                        I passed
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        className="rounded-full bg-rose px-4 py-1.5 text-xs font-semibold text-ink transition-opacity hover:opacity-90"
+                        onClick={() => run(`/licence/cases/${c.id}/self-report`, { result: "fail" })}
+                      >
+                        I didn&apos;t pass
+                      </button>
+                      {last?.learner_reported_result && (
+                        <span className="text-xs font-medium text-slate-500">You said: {last.learner_reported_result}</span>
+                      )}
                     </div>
-                  )}
-                </div>
-
-                <div className="border-t border-neutral-100 px-5 py-5 sm:border-l sm:border-t-0 sm:px-6">
-                  <div className="text-[12px] font-medium uppercase tracking-wider text-slate-400">RTO test window</div>
-                  <div className="mt-1.5 text-[16px] font-semibold tracking-tight text-slate-900">
-                    {c.earliest_test_date ? fmtDate(c.earliest_test_date) : "—"}
                   </div>
-                  <div className="mt-1 text-xs text-slate-500">
-                    {c.ll_expiry_date ? `Valid until ${fmtDate(c.ll_expiry_date)}` : "Opens 30 days after LL issue"}
-                  </div>
-                </div>
+                )}
 
-                <div className="border-t border-neutral-100 px-5 py-5 sm:border-l sm:border-t-0 sm:px-6">
-                  <div className="text-[12px] font-medium uppercase tracking-wider text-slate-400">Latest test</div>
-                  {last ? (
-                    <>
-                      <div className="mt-1.5 text-[16px] font-semibold tracking-tight text-slate-900">
-                        {istDate(last.starts_at)}
-                      </div>
-                      <div className="mt-1 text-xs text-slate-500">
-                        {istTime(last.starts_at)} · {last.vehicle_registration} ·{" "}
-                        <span className="font-semibold capitalize text-slate-700">{last.result}</span>
-                        {last.result === "pass" && !last.counts_as_pass && " (awaiting verification)"}
-                      </div>
-                    </>
-                  ) : (
-                    <>
-                      <div className="mt-1.5 text-[16px] font-semibold tracking-tight text-slate-900">Not scheduled</div>
-                      <div className="mt-1 text-xs text-slate-500">
-                        {c.test_window_open ? "Eligible to book test" : "Complete 30-day wait first"}
-                      </div>
-                    </>
-                  )}
-                </div>
-              </div>
-
-              {reportable && (
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-[20px] bg-mist px-5 py-4">
-                  <span className="text-xs font-medium text-slate-600">
-                    How did your test go? (The office still records the official RTO result.)
-                  </span>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={busy}
-                      className="rounded-full bg-mint px-4 py-1.5 text-xs font-semibold text-ink transition-opacity hover:opacity-90"
-                      onClick={() => run(`/licence/cases/${c.id}/self-report`, { result: "pass" })}
-                    >
-                      I passed
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      className="rounded-full bg-rose px-4 py-1.5 text-xs font-semibold text-ink transition-opacity hover:opacity-90"
-                      onClick={() => run(`/licence/cases/${c.id}/self-report`, { result: "fail" })}
-                    >
-                      I didn&apos;t pass
-                    </button>
-                    {last?.learner_reported_result && (
-                      <span className="text-xs font-medium text-slate-500">You said: {last.learner_reported_result}</span>
-                    )}
+                {c.suggestions.map((s) => (
+                  <div key={s.id} className="rounded-[18px] bg-rose/80 px-4 py-3.5 text-xs text-ink">
+                    <div className="font-semibold">
+                      Recommended: {s.suggested_lessons} extra lessons ({s.focus_skills.map((k) => SKILL_LABEL[k as Skill] ?? k).join(", ")})
+                    </div>
+                    <div className="mt-1 text-ink-muted">Retest eligible from {fmtDate(s.retest_not_before)}.</div>
                   </div>
-                </div>
-              )}
-
-              {c.suggestions.map((s) => (
-                <div key={s.id} className="rounded-[20px] bg-rose/80 px-5 py-4 text-xs text-ink">
-                  <div className="font-semibold">
-                    Recommended: {s.suggested_lessons} extra lessons ({s.focus_skills.map((k) => SKILL_LABEL[k as Skill] ?? k).join(", ")})
-                  </div>
-                  <div className="mt-1 text-ink-muted">Retest eligible from {fmtDate(s.retest_not_before)}.</div>
-                </div>
-              ))}
-            </section>
+                ))}
+              </section>
+            </div>
           );
         })
       )}
