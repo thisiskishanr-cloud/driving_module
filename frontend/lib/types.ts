@@ -71,6 +71,9 @@ export interface Learner {
   gender: string;
   requires_woman_instructor: boolean;
   prefers_woman_instructor: boolean;
+  course_review_rating?: number | null;
+  course_review_text?: string | null;
+  course_review_at?: string | null;
 }
 
 export interface Page<T> {

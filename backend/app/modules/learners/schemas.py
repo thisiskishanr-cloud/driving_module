@@ -41,6 +41,11 @@ class LearnerUpdate(Schema):
     notes: str | None = None
 
 
+class CourseReviewIn(Schema):
+    rating: int = Field(ge=1, le=5)
+    text: str = Field(min_length=1, max_length=2000)
+
+
 class LearnerOut(OutSchema):
     id: uuid.UUID
     branch_id: uuid.UUID
@@ -55,6 +60,9 @@ class LearnerOut(OutSchema):
     requires_woman_instructor: bool
     prefers_woman_instructor: bool
     notes: str | None
+    course_review_rating: int | None = None
+    course_review_text: str | None = None
+    course_review_at: UTCDateTime | None = None
     created_at: UTCDateTime
     updated_at: UTCDateTime
 

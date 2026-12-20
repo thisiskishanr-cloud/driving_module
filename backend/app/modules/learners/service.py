@@ -13,7 +13,7 @@ from app.core.models import Base, User
 from app.core.principal import Role
 from app.core.timeutil import ist_date
 from app.modules.learners.models import Learner, LearnerNotification
-from app.modules.learners.schemas import LearnerCreate, LearnerUpdate
+from app.modules.learners.schemas import CourseReviewIn, LearnerCreate, LearnerUpdate
 
 MIN_AGE_BY_VEHICLE_TYPE: dict[str, int] = {
     "car": 18,
@@ -115,6 +115,16 @@ def update_learner(ctx: Context, learner_id: uuid.UUID, data: LearnerUpdate) -> 
     learner = get_learner(ctx, learner_id, for_update=True)
     for k, v in data.model_dump(exclude_unset=True).items():
         setattr(learner, k, v)
+    ctx.db.flush()
+    return learner
+
+
+def submit_course_review(ctx: Context, learner_id: uuid.UUID, data: CourseReviewIn) -> Learner:
+    ctx.require("learners.write")
+    learner = get_learner(ctx, learner_id, for_update=True)
+    learner.course_review_rating = data.rating
+    learner.course_review_text = data.text.strip()
+    learner.course_review_at = ctx.now
     ctx.db.flush()
     return learner
 

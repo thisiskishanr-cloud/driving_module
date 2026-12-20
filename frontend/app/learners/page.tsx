@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ErrorBox } from "@/components/ErrorBox";
 import { api } from "@/lib/api";
 import { isStaff, useAuth } from "@/lib/auth";
-import type { Enrollment, Learner, Page } from "@/lib/types";
+import type { Enrollment, Learner, LicenceCase, Page } from "@/lib/types";
 
 const AVATAR_BG = ["bg-onyx text-white"];
 
@@ -20,6 +20,7 @@ export default function LearnersPage() {
   const [q, setQ] = useState("");
   const [learners, setLearners] = useState<Page<Learner> | null>(null);
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
+  const [passedIds, setPassedIds] = useState<Set<string>>(new Set());
   const [error, setError] = useState<unknown>(null);
   const [loading, setLoading] = useState(true);
   const [confirmLearner, setConfirmLearner] = useState<Learner | null>(null);
@@ -28,17 +29,28 @@ export default function LearnersPage() {
   useEffect(() => {
     setLoading(true);
     const t = setTimeout(() => {
-      Promise.all([api<Page<Learner>>("/learners", { query: { q, limit: 200 } }), api<Enrollment[]>("/enrollments")])
-        .then(([l, e]) => {
+      Promise.all([
+        api<Page<Learner>>("/learners", { query: { q, limit: 200 } }),
+        api<Enrollment[]>("/enrollments"),
+        canDelete ? api<LicenceCase[]>("/licence/cases").catch(() => [] as LicenceCase[]) : Promise.resolve([] as LicenceCase[]),
+      ])
+        .then(([l, e, cases]) => {
           setLearners(l);
           setEnrollments(e);
+          const passed = new Set<string>();
+          for (const c of cases) {
+            if (c.status === "passed" || c.attempts.some((a) => a.result === "pass")) {
+              passed.add(c.learner_id);
+            }
+          }
+          setPassedIds(passed);
           setError(null);
         })
         .catch(setError)
         .finally(() => setLoading(false));
     }, 200);
     return () => clearTimeout(t);
-  }, [q]);
+  }, [q, canDelete]);
 
   const byLearner = useMemo(() => {
     const m = new Map<string, Enrollment[]>();
@@ -154,8 +166,13 @@ export default function LearnersPage() {
                     )}
                   </div>
 
-                  {(l.requires_woman_instructor || l.prefers_woman_instructor) && (
+                  {(l.requires_woman_instructor || l.prefers_woman_instructor || passedIds.has(l.id)) && (
                     <div className="flex flex-wrap gap-1.5">
+                      {passedIds.has(l.id) && (
+                        <span className="rounded-full bg-mint px-2.5 py-0.5 text-[11px] font-semibold text-ink">
+                          Passed
+                        </span>
+                      )}
                       {l.requires_woman_instructor && (
                         <span className="rounded-full bg-rose px-2.5 py-0.5 text-[11px] font-semibold text-ink">
                           Woman instructor required
@@ -166,6 +183,21 @@ export default function LearnersPage() {
                           Prefers woman instructor
                         </span>
                       )}
+                    </div>
+                  )}
+
+                  {passedIds.has(l.id) && l.course_review_text && (
+                    <div className="rounded-[12px] bg-mint/40 p-3 text-xs text-ink">
+                      <div className="mb-1 flex items-center justify-between gap-2">
+                        <span className="font-semibold text-ink-muted">Course review</span>
+                        {l.course_review_rating && (
+                          <span className="font-semibold text-primary">
+                            {"★".repeat(l.course_review_rating)}
+                            {"☆".repeat(5 - l.course_review_rating)}
+                          </span>
+                        )}
+                      </div>
+                      <p className="leading-relaxed text-ink">{l.course_review_text}</p>
                     </div>
                   )}
                 </div>

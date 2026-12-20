@@ -9,7 +9,7 @@ from app.core.context import Context
 from app.core.deps import get_ctx
 from app.core.schemas import ERROR_RESPONSES, Page
 from app.modules.learners import service
-from app.modules.learners.schemas import LearnerCreate, LearnerOut, LearnerUpdate, NotificationOut
+from app.modules.learners.schemas import CourseReviewIn, LearnerCreate, LearnerOut, LearnerUpdate, NotificationOut
 
 router = APIRouter(prefix="/learners", tags=["learners"], responses=ERROR_RESPONSES)
 
@@ -50,6 +50,11 @@ def learner_notifications(learner_id: uuid.UUID, ctx: Context = Depends(get_ctx)
 @router.patch("/{learner_id}", response_model=LearnerOut)
 def update_learner(learner_id: uuid.UUID, body: LearnerUpdate, ctx: Context = Depends(get_ctx)):
     return service.update_learner(ctx, learner_id, body)
+
+
+@router.post("/{learner_id}/review", response_model=LearnerOut)
+def submit_course_review(learner_id: uuid.UUID, body: CourseReviewIn, ctx: Context = Depends(get_ctx)):
+    return service.submit_course_review(ctx, learner_id, body)
 
 
 @router.delete("/{learner_id}", status_code=status.HTTP_204_NO_CONTENT)

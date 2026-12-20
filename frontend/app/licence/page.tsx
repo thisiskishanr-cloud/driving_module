@@ -283,6 +283,28 @@ function CasePanel({ c, onChanged, onClose }: { c: LicenceCase; onChanged: () =>
   const [notes, setNotes] = useState("");
   const [dl, setDl] = useState("");
   const awaiting = c.attempts.find((a) => a.result === "pass" && !a.verified_at);
+  const hasPassed = c.status === "passed" || c.attempts.some((a) => a.result === "pass");
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewText, setReviewText] = useState("");
+  const [savedReview, setSavedReview] = useState<{ rating: number; text: string } | null>(null);
+
+  useEffect(() => {
+    setReviewOpen(false);
+    setSavedReview(null);
+    setReviewText("");
+    setReviewRating(5);
+    if (!hasPassed) return;
+    api<{ course_review_rating?: number | null; course_review_text?: string | null }>(`/learners/${c.learner_id}`)
+      .then((l) => {
+        if (l.course_review_rating && l.course_review_text) {
+          setSavedReview({ rating: l.course_review_rating, text: l.course_review_text });
+          setReviewRating(l.course_review_rating);
+          setReviewText(l.course_review_text);
+        }
+      })
+      .catch(() => {});
+  }, [c.id, c.learner_id, hasPassed]);
 
   return (
     <div className="space-y-4 rounded-[20px] border border-line bg-card p-5 text-sm">
@@ -462,6 +484,83 @@ function CasePanel({ c, onChanged, onClose }: { c: LicenceCase; onChanged: () =>
               </li>
             ))}
           </ul>
+        </Section>
+      )}
+
+      {hasPassed && (
+        <Section title="Course review">
+          {savedReview && !reviewOpen ? (
+            <div className="space-y-2 rounded-[14px] bg-mint/40 p-3 text-xs text-ink">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-primary">
+                  {"★".repeat(savedReview.rating)}
+                  {"☆".repeat(5 - savedReview.rating)} ({savedReview.rating}/5)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setReviewOpen(true)}
+                  className="text-xs font-medium text-ink-muted underline hover:text-ink"
+                >
+                  Edit review
+                </button>
+              </div>
+              <p className="leading-relaxed text-ink">{savedReview.text}</p>
+            </div>
+          ) : !reviewOpen ? (
+            <button type="button" onClick={() => setReviewOpen(true)} className={primaryBtn}>
+              Take review
+            </button>
+          ) : (
+            <div className="space-y-2.5">
+              <div className="flex items-center gap-1">
+                {[1, 2, 3, 4, 5].map((star) => (
+                  <button
+                    key={star}
+                    type="button"
+                    onClick={() => setReviewRating(star)}
+                    aria-label={`${star} star${star === 1 ? "" : "s"}`}
+                    className={`rounded-[8px] px-2 py-1 text-base transition-colors ${
+                      star <= reviewRating ? "bg-amber-100 text-amber-600" : "bg-cream text-ink-muted"
+                    }`}
+                  >
+                    ★
+                  </button>
+                ))}
+                <span className="ml-2 text-xs text-ink-muted">{reviewRating}/5</span>
+              </div>
+              <textarea
+                rows={3}
+                value={reviewText}
+                onChange={(e) => setReviewText(e.target.value)}
+                placeholder="How was the course experience?"
+                className={inputCls}
+              />
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={busy || !reviewText.trim()}
+                  onClick={async () => {
+                    await run(`/learners/${c.learner_id}/review`, {
+                      rating: reviewRating,
+                      text: reviewText.trim(),
+                    });
+                    setSavedReview({ rating: reviewRating, text: reviewText.trim() });
+                    setReviewOpen(false);
+                  }}
+                  className={primaryBtn}
+                >
+                  {busy ? "Saving…" : "Save review"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setReviewOpen(false)}
+                  className="rounded-[12px] border border-line bg-cream px-3 py-2 text-xs font-medium text-ink hover:bg-cream-dark"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
         </Section>
       )}
       <ErrorBox error={error} />
