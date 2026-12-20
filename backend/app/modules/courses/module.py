@@ -9,10 +9,10 @@ module = Module(
     depends_on=("learners",),
     router=router,
     permissions={
-        "courses.read": {Role.owner, Role.office, Role.instructor, Role.learner},
+        "courses.read": {Role.owner, Role.office, Role.instructor, Role.learner, Role.parent},
         "courses.write": {Role.owner},
         "courses.enrollments.read": {Role.owner, Role.office, Role.instructor},
-        "courses.enrollments.read_own": {Role.learner},
+        "courses.enrollments.read_own": {Role.learner, Role.parent},
         "courses.enrollments.write": {Role.owner, Role.office},
     },
     constraint_errors={

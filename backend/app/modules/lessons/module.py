@@ -18,7 +18,7 @@ module = Module(
         "lessons.reserve_test": {Role.owner, Role.office},
         # Move a lesson to another vehicle/instructor, or close one interrupted by a breakdown.
         "lessons.reassign": {Role.owner, Role.office},
-        "lessons.resources.read": {Role.owner, Role.office, Role.instructor, Role.learner},
+        "lessons.resources.read": {Role.owner, Role.office, Role.instructor, Role.learner, Role.parent},
         "lessons.resources.write": {Role.owner},
         "lessons.instructors.write": {Role.owner, Role.office},
     },

@@ -57,7 +57,7 @@ def update_course(ctx: Context, course_id: uuid.UUID, data: CourseUpdate) -> Cou
 # ---- enrollments -----------------------------------------------------------------------
 def _visible_enrollments(ctx: Context):
     q = select(Enrollment)
-    if ctx.role == Role.learner:
+    if ctx.role in (Role.learner, Role.parent):
         ctx.require("courses.enrollments.read_own")
         own = learners.require_own_learner(ctx)
         return q.where(Enrollment.learner_id == own.id)
