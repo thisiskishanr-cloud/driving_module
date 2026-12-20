@@ -95,37 +95,31 @@ export default function DashboardPage() {
                 label="School revenue (excl. govt)"
                 value={fmtInr(dash.total_revenue_paise)}
                 hint={`Govt pass-through excluded: ${fmtInr(dash.govt_fee_excluded_paise)}`}
-                squareBg="bg-mint"
               />
               <StatCard
                 label="Balance due total"
                 value={fmtInr(dash.balance_due_total_paise)}
                 hint="Across active enrollments"
-                squareBg="bg-butter"
               />
               <StatCard
                 label="Extra-lesson income"
                 value={fmtInr(dash.extra_lesson_income_paise)}
                 hint="Derived from extra lessons in period"
-                squareBg="bg-peach"
               />
               <StatCard
                 label="Instructor pay due"
                 value={fmtInr(dash.instructor_pay_due_paise)}
                 hint="Completed lessons in period"
-                squareBg="bg-lavender"
               />
               <StatCard
                 label="First-attempt pass rate"
                 value={`${dash.first_attempt_pass_rate_percent}%`}
                 hint={`${dash.first_attempt_passed} passed of ${dash.first_attempt_total} first attempts`}
-                squareBg="bg-sky"
               />
               <StatCard
                 label="Enquiry conversion rate"
                 value={`${dash.enquiry_conversion_rate_percent}%`}
                 hint={`${dash.enquiries_converted} enrolled of ${dash.enquiries_total} enquiries`}
-                squareBg="bg-mint"
               />
             </div>
 
@@ -199,16 +193,11 @@ export default function DashboardPage() {
   );
 }
 
-function StatCard({ label, value, hint, squareBg }: { label: string; value: string; hint: string; squareBg: string }) {
+function StatCard({ label, value, hint }: { label: string; value: string; hint: string }) {
   return (
     <div className="rounded-[20px] border border-line bg-card p-5">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <div className="text-xs font-medium text-ink-muted">{label}</div>
-          <div className="mt-2 text-[32px] font-semibold leading-none tracking-tight tabular-nums text-ink">{value}</div>
-        </div>
-        <div aria-hidden="true" className={`h-10 w-10 shrink-0 rounded-[12px] ${squareBg}`} />
-      </div>
+      <div className="text-xs font-medium text-ink-muted">{label}</div>
+      <div className="mt-2 text-[32px] font-semibold leading-none tracking-tight tabular-nums text-ink">{value}</div>
       <div className="mt-3 text-xs text-ink-muted">{hint}</div>
     </div>
   );

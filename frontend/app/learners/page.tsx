@@ -5,7 +5,7 @@ import { ErrorBox } from "@/components/ErrorBox";
 import { api } from "@/lib/api";
 import type { Enrollment, Learner, Page } from "@/lib/types";
 
-const AVATAR_BG = ["bg-mint", "bg-sky", "bg-lavender", "bg-butter", "bg-peach"];
+const AVATAR_BG = ["bg-onyx text-white"];
 
 function initials(name: string): string {
   const parts = name.trim().split(/\s+/);
@@ -58,7 +58,7 @@ export default function LearnersPage() {
             className="w-full rounded-[12px] border border-line bg-card px-3.5 py-2 text-sm text-ink placeholder:text-ink-muted/60 focus:border-primary focus:outline-none sm:w-72"
           />
           {learners && (
-            <span className="rounded-full bg-butter px-3 py-1 text-xs font-semibold text-ink">
+            <span className="rounded-full border border-line bg-card px-3 py-1 text-xs font-semibold text-ink-muted">
               {learners.total} learner{learners.total === 1 ? "" : "s"}
             </span>
           )}
@@ -86,7 +86,7 @@ export default function LearnersPage() {
                   <div className="flex items-start gap-3">
                     <div
                       aria-hidden="true"
-                      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-bold text-ink ${avatarBg}`}
+                      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-bold ${avatarBg}`}
                     >
                       {initials(l.full_name)}
                     </div>

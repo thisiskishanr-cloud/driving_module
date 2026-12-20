@@ -20,10 +20,10 @@ const NAV = [
 ];
 
 const ROLE_CHIP: Record<Role, string> = {
-  owner: "bg-butter text-ink",
-  office: "bg-sky text-ink",
-  instructor: "bg-lavender text-ink",
-  learner: "bg-mint text-ink",
+  owner: "border border-line bg-mist text-ink",
+  office: "border border-line bg-mist text-ink-muted",
+  instructor: "border border-line bg-mist text-ink-muted",
+  learner: "border border-line bg-mist text-ink-muted",
 };
 
 export function BrandMark({ className = "h-7 w-7" }: { className?: string }) {

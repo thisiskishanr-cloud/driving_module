@@ -13,11 +13,19 @@ const PX_PER_MIN = 1.15;
 const HOURS = Array.from({ length: (CLOSE - OPEN) / 60 + 1 }, (_, i) => OPEN / 60 + i);
 
 const STATUS_STYLE: Record<Lesson["status"], string> = {
-  scheduled: "bg-sky text-ink border-ink/15",
-  completed: "bg-mint text-ink border-ink/15",
-  no_show: "bg-rose text-ink border-ink/15",
+  scheduled: "bg-mist text-ink border-line",
+  completed: "bg-card text-ink border-line",
+  no_show: "bg-rose/80 text-ink border-[#F5C2C7]",
   cancelled: "bg-cream-dark text-ink-muted border-line line-through",
 };
+
+function blockDot(lesson: Lesson): string {
+  if (lesson.status === "no_show") return "bg-racing";
+  if (lesson.status === "completed") return "bg-emerald-600";
+  if (lesson.status === "cancelled") return "bg-ink-muted/40";
+  if (lesson.is_extra || lesson.lesson_type !== "on_road") return "bg-amber-500";
+  return "bg-onyx";
+}
 
 const toMin = (hhmmss: string) => Number(hhmmss.slice(0, 2)) * 60 + Number(hhmmss.slice(3, 5));
 
@@ -141,7 +149,7 @@ export default function TimetablePage() {
           </div>
           <button
             type="button"
-            className="rounded-[12px] bg-butter px-3.5 py-2 text-xs font-semibold text-ink transition-all hover:brightness-95"
+            className="rounded-[12px] border border-line bg-card px-3.5 py-2 text-xs font-semibold text-ink transition-colors hover:bg-mist"
             onClick={() => setDay(istToday())}
           >
             Today
@@ -179,7 +187,7 @@ export default function TimetablePage() {
                   <div
                     key={h}
                     className={`absolute right-2 -translate-y-1/2 text-[11px] font-medium ${
-                      h === 7 ? "rounded-full bg-butter px-1.5 py-0.5 font-semibold text-ink" : "text-ink-muted"
+                      h === 7 ? "font-semibold text-ink" : "text-ink-muted"
                     }`}
                     style={{ top: (h * 60 - OPEN) * PX_PER_MIN }}
                   >
@@ -212,7 +220,7 @@ export default function TimetablePage() {
                     )}
                     {/* Subtle highlight for 07:00 rush hour */}
                     <div
-                      className="pointer-events-none absolute inset-x-0 bg-butter/25"
+                      className="pointer-events-none absolute inset-x-0 bg-mist/70"
                       style={{ top: (7 * 60 - OPEN) * PX_PER_MIN, height: 60 * PX_PER_MIN }}
                     />
                     {HOURS.map((h) => (
@@ -352,11 +360,10 @@ function WaitlistStrip({ entries, learner, onChanged }: { entries: WaitlistEntry
 
 function Legend() {
   const items: { label: string; cls: string }[] = [
-    { label: "Scheduled", cls: "bg-sky border-ink/15" },
-    { label: "Theory / simulator", cls: "bg-lavender border-ink/15" },
-    { label: "Completed", cls: "bg-mint border-ink/15" },
-    { label: "Extra", cls: "bg-peach border-ink/15" },
-    { label: "No-show", cls: "bg-rose border-ink/15" },
+    { label: "Scheduled", cls: "bg-onyx border-transparent" },
+    { label: "Extra / Classroom", cls: "bg-amber-500 border-transparent" },
+    { label: "Completed", cls: "bg-emerald-600 border-transparent" },
+    { label: "No-show", cls: "bg-racing border-transparent" },
     { label: "Cancelled", cls: "bg-cream-dark border-line" },
     { label: "Pickup travel buffer", cls: "buffer-stripes border-line" },
     { label: "Off shift", cls: "bg-cream/70 border-line" },
@@ -365,7 +372,7 @@ function Legend() {
     <div className="flex flex-wrap gap-2 text-xs text-ink-muted">
       {items.map((item) => (
         <span key={item.label} className="inline-flex items-center gap-1.5 rounded-full border border-line bg-card px-2.5 py-1">
-          <span className={`inline-block h-3 w-3 rounded-full border ${item.cls}`} />
+          <span className={`inline-block h-2.5 w-2.5 rounded-full border ${item.cls}`} />
           <span>{item.label}</span>
         </span>
       ))}
@@ -378,12 +385,7 @@ function LessonBlock({ lesson, active, onClick }: { lesson: Lesson; active: bool
   const be = istMinutes(lesson.block_end);
   const s = istMinutes(lesson.starts_at);
   const e = istMinutes(lesson.ends_at);
-  const blockStyle =
-    lesson.status === "scheduled" && lesson.is_extra
-      ? "bg-peach text-ink border-ink/15"
-      : lesson.status === "scheduled" && lesson.lesson_type !== "on_road"
-        ? "bg-lavender text-ink border-ink/15"
-        : STATUS_STYLE[lesson.status];
+  const blockStyle = STATUS_STYLE[lesson.status];
   return (
     <>
       {lesson.status !== "cancelled" && bs < s && (
@@ -401,13 +403,14 @@ function LessonBlock({ lesson, active, onClick }: { lesson: Lesson; active: bool
       <button
         type="button"
         onClick={onClick}
-        className={`absolute inset-x-1.5 overflow-hidden rounded-[12px] border px-2 py-1 text-left text-xs shadow-sm transition-shadow ${blockStyle} ${
-          active ? "ring-2 ring-accent ring-offset-1" : "hover:shadow-md"
+        className={`absolute inset-x-1.5 overflow-hidden rounded-[12px] border px-2.5 py-1 text-left text-xs transition-colors ${blockStyle} ${
+          active ? "ring-2 ring-onyx ring-offset-1" : "hover:border-ink/30"
         }`}
         style={{ top: (s - OPEN) * PX_PER_MIN, height: Math.max((e - s) * PX_PER_MIN, 22) }}
       >
-        <div className="truncate font-semibold">
-          {istTime(lesson.starts_at)} {lesson.learner.name}
+        <div className="flex items-center gap-1.5 truncate font-semibold">
+          <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-full ${blockDot(lesson)}`} />
+          <span className="truncate">{istTime(lesson.starts_at)} {lesson.learner.name}</span>
         </div>
         <div className="truncate text-[11px] text-ink-muted">
           {lesson.vehicle?.registration_number ?? LESSON_TYPE_LABEL[lesson.lesson_type]}

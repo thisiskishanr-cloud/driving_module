@@ -20,16 +20,16 @@ import type {
 type Tab = "vehicles" | "queue" | "fines" | "absences";
 
 const BADGE: Record<DueBadge, { cls: string; text: string }> = {
-  ok: { cls: "bg-mint", text: "OK" },
-  due_soon: { cls: "bg-butter", text: "Due soon" },
-  expired: { cls: "bg-rose", text: "Expired" },
-  due: { cls: "bg-rose", text: "Due" },
+  ok: { cls: "bg-mist text-ink-muted", text: "OK" },
+  due_soon: { cls: "bg-butter text-[#854D0E]", text: "Due soon" },
+  expired: { cls: "bg-rose text-[#991B1B]", text: "Expired" },
+  due: { cls: "bg-rose text-[#991B1B]", text: "Due" },
   missing: { cls: "bg-cream-dark text-ink-muted", text: "Not recorded" },
 };
 const SEVERITY: Record<QueueItem["severity"], string> = {
-  critical: "bg-rose",
-  warning: "bg-butter",
-  info: "bg-sky",
+  critical: "bg-rose text-[#991B1B]",
+  warning: "bg-butter text-[#854D0E]",
+  info: "bg-mist text-ink-muted",
 };
 const KIND_LABEL: Record<QueueItem["kind"], string> = {
   vehicle_breakdown: "Breakdown",
@@ -119,7 +119,7 @@ export default function FleetPage() {
           {staff && (
             <button
               type="button"
-              className="rounded-[12px] bg-butter px-3.5 py-2 text-xs font-semibold text-ink hover:brightness-95"
+              className="rounded-[12px] border border-line bg-card px-3.5 py-2 text-xs font-semibold text-ink hover:bg-mist"
               onClick={async () => {
                 try {
                   await api("/fleet/jobs/run", { method: "POST" });
@@ -232,8 +232,8 @@ function VehicleTile({ v, active, onSelect }: { v: VehicleCard; active: boolean;
           </div>
         </div>
         <span
-          className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold text-ink ${
-            broken ? "bg-rose" : v.schedulable ? "bg-mint" : "bg-peach"
+          className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+            broken || !v.schedulable ? "bg-rose text-[#991B1B]" : "border border-line bg-mist text-ink-muted"
           }`}
         >
           {broken ? "Broken down" : v.schedulable ? "Schedulable" : "Blocked"}
