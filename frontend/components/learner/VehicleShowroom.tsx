@@ -196,21 +196,17 @@ export function VehicleShowroom({
             className={`pointer-events-none absolute left-5 top-5 z-10 max-w-[62%] sm:left-8 sm:top-7 ${dir > 0 ? "sr-in-next" : "sr-in-prev"}`}
             aria-live="polite"
           >
-            <div className="sr-t1 text-[15px] font-light text-slate-500 sm:text-[19px]">
-              {name ? name.make || "Vehicle" : active.activity}
-            </div>
-            <div className="sr-t2 text-[26px] font-semibold leading-[1.05] tracking-tight text-slate-900 sm:text-[38px]">
-              {name ? name.model : active.vehicleType === null ? "Classroom" : "To be assigned"}
-            </div>
-            <div className="sr-t3 mt-2 text-[13px] text-slate-600 sm:text-[15px]">
+            <div className="sr-t1 text-[13px] font-medium text-slate-500 sm:text-[15px]">
               {active.activity}
-              <span className="hidden sm:inline">
-                {" "}
-                <span className="text-slate-400">·</span> {active.when}
-              </span>
+            </div>
+            <div className="sr-t2 mt-0.5 text-[22px] font-semibold leading-[1.12] tracking-tight text-slate-900 sm:text-[32px]">
+              {active.when}
+            </div>
+            <div className="sr-t3 mt-1.5 text-[14px] font-medium text-slate-600 sm:text-[16px]">
+              {name ? [name.make, name.model].filter(Boolean).join(" ") : active.vehicleType === null ? "Classroom" : "To be assigned"}
             </div>
             {active.registration && (
-              <div className="sr-t4 mt-3 hidden items-center sm:inline-flex gap-2 rounded-[8px] border border-slate-200/80 bg-white/85 px-2.5 py-1 font-mono text-[11px] text-slate-600">
+              <div className="sr-t4 mt-2.5 hidden items-center sm:inline-flex gap-2 rounded-[8px] border border-slate-200/80 bg-white/85 px-2.5 py-1 font-mono text-[11px] text-slate-600">
                 <span className="h-1.5 w-1.5 rounded-full bg-racing" />
                 {active.registration}
               </div>
@@ -251,7 +247,6 @@ export function VehicleShowroom({
           </>
         )}
 
-        {slides.length > 1 && <DragCursor stageRef={stageRef} pressed={dragging} />}
       </div>
     </div>
   );
@@ -430,64 +425,6 @@ function SlotMessage({ title, body, dim }: { title: string; body: string; dim: s
       <div className="max-w-sm rounded-[20px] bg-white/80 px-6 py-4 text-center shadow-[0_12px_30px_-14px_rgb(18_18_20/0.35)] backdrop-blur">
         <div className="text-base font-semibold text-slate-900">{title}</div>
         <p className="mt-1 text-sm text-slate-500">{body}</p>
-      </div>
-    </div>
-  );
-}
-
-/** The reference's black "Drag" disc: trails the pointer over the stage (mouse/pen only). */
-function DragCursor({ stageRef, pressed }: { stageRef: React.RefObject<HTMLDivElement | null>; pressed: boolean }) {
-  const dot = useRef<HTMLDivElement>(null);
-  const [visible, setVisible] = useState(false);
-
-  useEffect(() => {
-    const stage = stageRef.current;
-    if (!stage || !window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
-    let x = 0,
-      y = 0,
-      tx = 0,
-      ty = 0,
-      raf = 0;
-    const tick = () => {
-      x += (tx - x) * 0.2;
-      y += (ty - y) * 0.2;
-      if (dot.current) dot.current.style.transform = `translate3d(${x}px,${y}px,0) translate(-50%,-50%)`;
-      raf = requestAnimationFrame(tick);
-    };
-    const move = (e: PointerEvent) => {
-      const r = stage.getBoundingClientRect();
-      tx = e.clientX - r.left;
-      ty = e.clientY - r.top;
-      const overControl = !!(e.target as HTMLElement).closest("button,a");
-      setVisible(!overControl);
-    };
-    const enter = (e: PointerEvent) => {
-      const r = stage.getBoundingClientRect();
-      x = tx = e.clientX - r.left;
-      y = ty = e.clientY - r.top;
-      setVisible(true);
-    };
-    const leave = () => setVisible(false);
-    stage.addEventListener("pointermove", move);
-    stage.addEventListener("pointerenter", enter);
-    stage.addEventListener("pointerleave", leave);
-    raf = requestAnimationFrame(tick);
-    return () => {
-      cancelAnimationFrame(raf);
-      stage.removeEventListener("pointermove", move);
-      stage.removeEventListener("pointerenter", enter);
-      stage.removeEventListener("pointerleave", leave);
-    };
-  }, [stageRef]);
-
-  return (
-    <div ref={dot} aria-hidden="true" className="pointer-events-none absolute left-0 top-0 z-20">
-      <div
-        className={`grid h-16 w-16 place-items-center rounded-full bg-racing text-[11px] font-medium text-white shadow-[0_12px_30px_-8px_rgb(232_38_47/0.7)] transition-[opacity,transform] duration-300 ${
-          visible ? "opacity-100" : "opacity-0"
-        } ${pressed ? "scale-90" : visible ? "scale-100" : "scale-50"}`}
-      >
-        Drag
       </div>
     </div>
   );
