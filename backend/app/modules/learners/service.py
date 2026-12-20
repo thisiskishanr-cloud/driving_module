@@ -4,11 +4,12 @@ from __future__ import annotations
 import uuid
 from datetime import date
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, update
 
 from app.core import users
 from app.core.context import Context
 from app.core.errors import NotFound, RuleViolation
+from app.core.models import Base, User
 from app.core.principal import Role
 from app.core.timeutil import ist_date
 from app.modules.learners.models import Learner, LearnerNotification
@@ -121,7 +122,80 @@ def update_learner(ctx: Context, learner_id: uuid.UUID, data: LearnerUpdate) -> 
 def delete_learner(ctx: Context, learner_id: uuid.UUID) -> None:
     ctx.require("learners.write")
     learner = get_learner(ctx, learner_id, for_update=True)
-    learner.deleted_at = ctx.now
+    now = ctx.now
+    learner.deleted_at = now
+    if learner.user_id is not None:
+        user = ctx.db.get(User, learner.user_id)
+        if user is not None and user.deleted_at is None:
+            user.deleted_at = now
+            user.is_active = False
+
+    tables = Base.metadata.tables
+    enrollment_ids: list[uuid.UUID] = []
+    if "enrollments" in tables:
+        enr = tables["enrollments"]
+        enrollment_ids = list(ctx.db.scalars(select(enr.c.id).where(enr.c.learner_id == learner.id)))
+
+    lesson_ids: list[uuid.UUID] = []
+    if "lessons" in tables:
+        les = tables["lessons"]
+        lesson_ids = list(ctx.db.scalars(select(les.c.id).where(les.c.learner_id == learner.id)))
+
+    case_ids: list[uuid.UUID] = []
+    if "licence_cases" in tables:
+        lc = tables["licence_cases"]
+        case_ids = list(ctx.db.scalars(select(lc.c.id).where(lc.c.learner_id == learner.id)))
+
+    # Append-only ledger_entries cannot be updated (DB trigger forbids UPDATE);
+    # fines are kept on the vehicle with learner/lesson references cleared.
+    skip_soft_delete = {"learners", "ledger_entries", "fines"}
+    for name, tbl in tables.items():
+        if name in skip_soft_delete:
+            continue
+        if "learner_id" in tbl.c and "deleted_at" in tbl.c:
+            ctx.db.execute(
+                update(tbl)
+                .where(tbl.c.learner_id == learner.id, tbl.c.deleted_at.is_(None))
+                .values(deleted_at=now)
+            )
+
+    if "fines" in tables:
+        fines = tables["fines"]
+        ctx.db.execute(
+            update(fines)
+            .where(fines.c.learner_id == learner.id)
+            .values(learner_id=None, lesson_id=None)
+        )
+
+    if case_ids:
+        for name in ("licence_test_attempts", "licence_alerts", "licence_documents"):
+            if name in tables:
+                tbl = tables[name]
+                if "case_id" in tbl.c and "deleted_at" in tbl.c:
+                    ctx.db.execute(
+                        update(tbl)
+                        .where(tbl.c.case_id.in_(case_ids), tbl.c.deleted_at.is_(None))
+                        .values(deleted_at=now)
+                    )
+
+    if enrollment_ids and "test_release_overrides" in tables:
+        tbl = tables["test_release_overrides"]
+        if "enrollment_id" in tbl.c and "deleted_at" in tbl.c:
+            ctx.db.execute(
+                update(tbl)
+                .where(tbl.c.enrollment_id.in_(enrollment_ids), tbl.c.deleted_at.is_(None))
+                .values(deleted_at=now)
+            )
+
+    if lesson_ids and "office_queue_items" in tables:
+        tbl = tables["office_queue_items"]
+        if "lesson_id" in tbl.c and "deleted_at" in tbl.c:
+            ctx.db.execute(
+                update(tbl)
+                .where(tbl.c.lesson_id.in_(lesson_ids), tbl.c.deleted_at.is_(None))
+                .values(deleted_at=now)
+            )
+
     ctx.db.flush()
 
 

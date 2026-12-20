@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ErrorBox } from "@/components/ErrorBox";
 import { api } from "@/lib/api";
+import { isStaff, useAuth } from "@/lib/auth";
 import type { Enrollment, Learner, Page } from "@/lib/types";
 
 const AVATAR_BG = ["bg-onyx text-white"];
@@ -14,11 +15,15 @@ function initials(name: string): string {
 }
 
 export default function LearnersPage() {
+  const { me } = useAuth();
+  const canDelete = isStaff(me);
   const [q, setQ] = useState("");
   const [learners, setLearners] = useState<Page<Learner> | null>(null);
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [error, setError] = useState<unknown>(null);
   const [loading, setLoading] = useState(true);
+  const [confirmLearner, setConfirmLearner] = useState<Learner | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     setLoading(true);
@@ -40,6 +45,32 @@ export default function LearnersPage() {
     enrollments.forEach((e) => m.set(e.learner_id, [...(m.get(e.learner_id) ?? []), e]));
     return m;
   }, [enrollments]);
+
+  async function handleDelete() {
+    if (!confirmLearner) return;
+    setDeleting(true);
+    setError(null);
+    try {
+      await api<void>(`/learners/${confirmLearner.id}`, { method: "DELETE" });
+      const deletedId = confirmLearner.id;
+      setLearners((prev) =>
+        prev
+          ? {
+              ...prev,
+              items: prev.items.filter((x) => x.id !== deletedId),
+              total: Math.max(0, prev.total - 1),
+            }
+          : prev,
+      );
+      setEnrollments((prev) => prev.filter((e) => e.learner_id !== deletedId));
+      setConfirmLearner(null);
+    } catch (err) {
+      setError(err);
+      setConfirmLearner(null);
+    } finally {
+      setDeleting(false);
+    }
+  }
 
   return (
     <div className="space-y-5">
@@ -95,6 +126,32 @@ export default function LearnersPage() {
                       <div className="truncate text-xs text-ink-muted">{l.phone}</div>
                       {l.email && <div className="truncate text-xs text-ink-muted">{l.email}</div>}
                     </div>
+                    {canDelete && (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmLearner(l)}
+                        aria-label={`Delete ${l.full_name}`}
+                        title="Delete learner"
+                        className="shrink-0 rounded-[10px] p-1.5 text-ink-muted transition-colors hover:bg-rose hover:text-ink"
+                      >
+                        <svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.8"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          className="h-4 w-4"
+                          aria-hidden="true"
+                        >
+                          <path d="M3 6h18" />
+                          <path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2" />
+                          <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                          <path d="M10 11v6" />
+                          <path d="M14 11v6" />
+                        </svg>
+                      </button>
+                    )}
                   </div>
 
                   {(l.requires_woman_instructor || l.prefers_woman_instructor) && (
@@ -131,6 +188,44 @@ export default function LearnersPage() {
               </article>
             );
           })}
+        </div>
+      )}
+
+      {confirmLearner && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-learner-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+        >
+          <div className="w-full max-w-md space-y-4 rounded-[20px] border border-line bg-card p-6 shadow-xl">
+            <h2 id="delete-learner-title" className="text-lg font-semibold text-ink">
+              Delete learner?
+            </h2>
+            <p className="text-sm leading-relaxed text-ink-muted">
+              Are you sure you want to delete <span className="font-semibold text-ink">{confirmLearner.full_name}</span>?
+              Their profile, course enrollments, scheduled lessons, and records will be removed across all sections.
+              This cannot be undone.
+            </p>
+            <div className="flex justify-end gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setConfirmLearner(null)}
+                disabled={deleting}
+                className="rounded-[12px] border border-line bg-cream px-4 py-2 text-sm font-medium text-ink transition-colors hover:bg-cream-dark disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleDelete}
+                disabled={deleting}
+                className="rounded-[12px] bg-red-700 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-red-800 disabled:opacity-50"
+              >
+                {deleting ? "Deleting…" : "Yes, delete"}
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>
