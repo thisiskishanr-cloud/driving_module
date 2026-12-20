@@ -123,6 +123,7 @@ def delete_instructor(ctx: Context, instructor_id: uuid.UUID) -> None:
         if user is not None and user.deleted_at is None:
             user.is_active = False
             user.deleted_at = now
+            user.email = f"{user.email}.deleted.{user.id}"[:254]
 
     scheduled = ctx.db.scalars(
         select(Lesson).where(Lesson.instructor_id == obj.id, Lesson.status == "scheduled")

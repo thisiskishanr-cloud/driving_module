@@ -171,6 +171,8 @@ def _seed_learner_licences(db, branch_id, today: date, enrollment_of: dict[str, 
     """Before any lesson: on-road lessons need a valid learner's licence."""
     ctx = Context.system(db, branch_id)
     for i, (name, days_ago) in enumerate(LL_ISSUED_DAYS_AGO.items()):
+        if name not in enrollment_of:
+            continue
         enrollment = enrollment_of[name]
         if db.scalar(select(LicenceCase.id).where(LicenceCase.enrollment_id == enrollment.id)):
             continue
@@ -202,6 +204,8 @@ def _rating_for(name: str, k: int, n: int, vehicle_type: str) -> dict:
 def _seed_progress(db, branch_id, now, enrollment_of: dict[str, Enrollment]) -> None:
     # Skill ratings: entered as the instructor who taught each completed lesson.
     for name in ("Vikram Iyer", "Kiran Joseph", "Neha Thomas"):
+        if name not in enrollment_of:
+            continue
         learner_id = enrollment_of[name].learner_id
         done = db.scalars(select(Lesson).where(Lesson.learner_id == learner_id, Lesson.status == "completed",
                                                Lesson.lesson_type == "on_road").order_by(Lesson.starts_at)).all()
@@ -219,6 +223,8 @@ def _seed_progress(db, branch_id, now, enrollment_of: dict[str, Enrollment]) -> 
     # Practice tests: (days ago, share answered correctly), taken by the learner themselves.
     plan = {"Vikram Iyer": [(5, 0.6), (2, 0.87)], "Kiran Joseph": [(4, 0.47)], "Priya Varghese": [(1, 0.73)]}
     for name, attempts in plan.items():
+        if name not in enrollment_of:
+            continue
         learner = db.get(Learner, enrollment_of[name].learner_id)
         if db.scalar(select(PracticeAttempt.id).where(PracticeAttempt.learner_id == learner.id)):
             continue
@@ -239,6 +245,8 @@ def _seed_progress(db, branch_id, now, enrollment_of: dict[str, Enrollment]) -> 
 
 def _seed_tests(db, branch_id, today: date, enrollment_of: dict[str, Enrollment], staff: dict[str, User]) -> None:
     def case_of(name: str) -> LicenceCase | None:
+        if name not in enrollment_of:
+            return None
         return db.scalar(select(LicenceCase).where(LicenceCase.enrollment_id == enrollment_of[name].id))
 
     office, owner = staff["office"], staff["owner"]
@@ -341,9 +349,13 @@ def _seed_fleet_demo(db, branch_id, now, today: date, enrollment_of: dict[str, E
     """Disruptions for the office queue: fines (one traceable, one not), an instructor absence that
     hits a booked lesson, and two learners waitlisted for tomorrow's full 07:00 block."""
     ctx = Context.system(db, branch_id, FixedClock(now))
-    vikram_past = db.scalar(select(Lesson).where(
-        Lesson.learner_id == enrollment_of["Vikram Iyer"].learner_id, Lesson.status == "completed",
-        Lesson.starts_at < now - timedelta(days=9)).order_by(Lesson.starts_at.desc()))
+    vikram_past = (
+        db.scalar(select(Lesson).where(
+            Lesson.learner_id == enrollment_of["Vikram Iyer"].learner_id, Lesson.status == "completed",
+            Lesson.starts_at < now - timedelta(days=9)).order_by(Lesson.starts_at.desc()))
+        if "Vikram Iyer" in enrollment_of
+        else None
+    )
     fines = []
     if vikram_past is not None:
         fines.append(("MH-PUN-2026-0912", vikram_past.vehicle_id, vikram_past.starts_at + timedelta(minutes=20),
@@ -368,6 +380,8 @@ def _seed_fleet_demo(db, branch_id, now, today: date, enrollment_of: dict[str, E
 
     seven = ist_datetime(today + timedelta(days=1), time(7))
     for name in ("Kiran Joseph", "Arjun Das"):          # two-wheeler learners; every 07:00 instructor is taken
+        if name not in enrollment_of:
+            continue
         enrollment = enrollment_of[name]
         if db.scalar(select(WaitlistEntry.id).where(WaitlistEntry.enrollment_id == enrollment.id)) is None:
             _savepoint_step(db, f"waitlist:{name}", lambda e=enrollment: fleet.join_waitlist(
@@ -421,12 +435,28 @@ def run() -> None:
 
         enrollment_of: dict[str, Enrollment] = {}
         for name, phone, email, gender, code, requires, prefers in LEARNERS:
-            learner = db.scalar(select(Learner).where(Learner.phone == phone))
+            learner = db.scalar(select(Learner).where(Learner.phone == phone).execution_options(include_deleted=True))
+            if learner is not None and learner.deleted_at is not None:
+                continue
             if learner is None:
-                learner = learners.create_learner(ctx, LearnerCreate(
-                    full_name=name, phone=phone, email=email, gender=gender, address=f"{name.split()[0]}'s home, Pune",
-                    requires_woman_instructor=requires, prefers_woman_instructor=prefers,
-                    login={"email": email, "password": DEMO_PASSWORD}))
+                if db.scalar(select(User.id).where(User.email == email).execution_options(include_deleted=True)) is not None:
+                    continue
+                _savepoint_step(
+                    db,
+                    f"learner:{email}",
+                    lambda name=name, phone=phone, email=email, gender=gender, requires=requires, prefers=prefers: learners.create_learner(
+                        ctx,
+                        LearnerCreate(
+                            full_name=name, phone=phone, email=email, gender=gender,
+                            address=f"{name.split()[0]}'s home, Pune",
+                            requires_woman_instructor=requires, prefers_woman_instructor=prefers,
+                            login={"email": email, "password": DEMO_PASSWORD},
+                        ),
+                    ),
+                )
+                learner = db.scalar(select(Learner).where(Learner.phone == phone))
+                if learner is None:
+                    continue
             course = course_by_code[code]
             enrollment = db.scalar(select(Enrollment).where(Enrollment.learner_id == learner.id,
                                                             Enrollment.course_id == course.id))
@@ -436,6 +466,8 @@ def run() -> None:
             enrollment_of[name] = enrollment
 
         def has_lessons(name: str) -> bool:
+            if name not in enrollment_of:
+                return True
             return bool(db.scalar(select(func.count()).select_from(Lesson)
                                   .where(Lesson.learner_id == enrollment_of[name].learner_id)))
 
@@ -472,6 +504,8 @@ def run() -> None:
         morning_clock = FixedClock(ist_datetime(today, time(5, 30)))
 
         def has_day_lesson(name: str, day: date) -> bool:
+            if name not in enrollment_of:
+                return True
             day_start = ist_datetime(day, time(0, 0))
             day_end = ist_datetime(day + timedelta(days=1), time(0, 0))
             return bool(db.scalar(select(func.count()).select_from(Lesson).where(

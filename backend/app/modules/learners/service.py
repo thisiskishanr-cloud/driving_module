@@ -139,6 +139,7 @@ def delete_learner(ctx: Context, learner_id: uuid.UUID) -> None:
         if user is not None and user.deleted_at is None:
             user.deleted_at = now
             user.is_active = False
+            user.email = f"{user.email}.deleted.{user.id}"[:254]
 
     tables = Base.metadata.tables
     enrollment_ids: list[uuid.UUID] = []
