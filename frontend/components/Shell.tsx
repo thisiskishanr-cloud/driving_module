@@ -7,6 +7,12 @@ import { useAuth } from "@/lib/auth";
 import type { Role } from "@/lib/types";
 import { LearnerNav } from "@/components/learner/LearnerNav";
 
+const OWNER_NAV = [
+  { href: "/dashboard", label: "Dashboard", show: () => true },
+  { href: "/money", label: "Money", show: () => true },
+  { href: "/timetable", label: "Timetable", show: () => true },
+];
+
 const NAV = [
   { href: "/timetable", label: "Timetable", show: () => true },
   { href: "/book", label: "Book lesson", show: (role: string) => role !== "instructor" },
@@ -93,7 +99,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
     );
   }
 
-  const navItems = NAV.filter((n) => n.show(me.role));
+  const navItems = me.role === "owner" ? OWNER_NAV : NAV.filter((n) => n.show(me.role));
+  const homeHref = me.role === "owner" ? "/dashboard" : "/timetable";
 
   return (
     <div className="ln-bg min-h-screen text-ink">
@@ -101,7 +108,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         <header className="ln-glass relative z-40 rounded-[28px] px-4 py-3 sm:px-6">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-5">
-              <Link href="/timetable" className="flex items-center gap-2.5 text-lg font-bold tracking-tight text-ink">
+              <Link href={homeHref} className="flex items-center gap-2.5 text-lg font-bold tracking-tight text-ink">
                 <BrandMark className="h-7 w-7 shrink-0" />
                 <span>FirstGear</span>
               </Link>

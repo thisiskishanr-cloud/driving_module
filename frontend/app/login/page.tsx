@@ -27,8 +27,8 @@ export default function LoginPage() {
     setBusy(true);
     setError(null);
     try {
-      await login(email, password);
-      router.replace("/timetable");
+      const user = await login(email, password);
+      router.replace(user.role === "owner" ? "/dashboard" : user.role === "learner" ? "/home" : "/timetable");
     } catch (err) {
       setError(err);
     } finally {
