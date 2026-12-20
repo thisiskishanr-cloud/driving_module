@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { AddInstructorModal } from "@/components/AddInstructorModal";
 import { ErrorBox } from "@/components/ErrorBox";
 import { api } from "@/lib/api";
-import { useAuth } from "@/lib/auth";
+import { isStaff, useAuth } from "@/lib/auth";
 import { humanDuration, istDate, istMinutes, istTime, istToday, shiftDate } from "@/lib/time";
 import { LESSON_TYPE_LABEL, type Absence, type Instructor, type Lesson, type WaitlistEntry } from "@/lib/types";
 
@@ -46,6 +47,7 @@ export default function TimetablePage() {
   const [showCancelled, setShowCancelled] = useState(false);
   const [selected, setSelected] = useState<Lesson | null>(null);
   const [leaveOpen, setLeaveOpen] = useState(false);
+  const [addInstructorOpen, setAddInstructorOpen] = useState(false);
   const [myLeaves, setMyLeaves] = useState<Absence[]>([]);
   const [error, setError] = useState<unknown>(null);
   const [loading, setLoading] = useState(true);
@@ -186,6 +188,15 @@ export default function TimetablePage() {
               {leaveOpen ? "Close leave" : "Apply for leave"}
             </button>
           )}
+          {isStaff(me) && (
+            <button
+              type="button"
+              onClick={() => setAddInstructorOpen(true)}
+              className="rounded-[12px] border border-line bg-card px-3.5 py-2 text-xs font-semibold text-ink transition-colors hover:bg-mist"
+            >
+              + Add instructor
+            </button>
+          )}
           <button
             type="button"
             onClick={load}
@@ -273,6 +284,7 @@ export default function TimetablePage() {
           </aside>
         )}
       </div>
+      <AddInstructorModal open={addInstructorOpen} onClose={() => setAddInstructorOpen(false)} onCreated={load} />
     </div>
   );
 }

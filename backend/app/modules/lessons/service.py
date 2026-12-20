@@ -35,6 +35,7 @@ from datetime import date, datetime, timedelta
 from sqlalchemy import false, func, select
 from sqlalchemy.exc import IntegrityError
 
+from app.core import users
 from app.core.context import Context
 from app.core.errors import DomainError, NotFound, RuleViolation, translate_integrity_error
 from app.core.principal import Role
@@ -82,15 +83,25 @@ def get_instructor(ctx: Context, instructor_id: uuid.UUID) -> Instructor:
 
 
 def create_instructor(ctx: Context, data: InstructorCreate) -> Instructor:
-    ctx.require("lessons.resources.write")
-    obj = Instructor(**data.model_dump())
+    ctx.require("lessons.instructors.write")
+    user_id = data.user_id
+    if data.login is not None:
+        user = users.create_user(
+            ctx,
+            email=data.login.email,
+            full_name=data.full_name,
+            password=data.login.password,
+            role=Role.instructor,
+        )
+        user_id = user.id
+    obj = Instructor(user_id=user_id, **data.model_dump(exclude={"login", "user_id"}))
     ctx.db.add(obj)
     ctx.db.flush()
     return obj
 
 
 def update_instructor(ctx: Context, instructor_id: uuid.UUID, data: InstructorUpdate) -> Instructor:
-    ctx.require("lessons.resources.write")
+    ctx.require("lessons.instructors.write")
     obj = get_instructor(ctx, instructor_id)
     for k, v in data.model_dump(exclude_unset=True).items():
         setattr(obj, k, v)

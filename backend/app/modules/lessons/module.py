@@ -20,6 +20,7 @@ module = Module(
         "lessons.reassign": {Role.owner, Role.office},
         "lessons.resources.read": {Role.owner, Role.office, Role.instructor, Role.learner},
         "lessons.resources.write": {Role.owner},
+        "lessons.instructors.write": {Role.owner, Role.office},
     },
     # Constraint name -> the same error code the service layer raises, so a lost race
     # looks identical to a pre-checked refusal.

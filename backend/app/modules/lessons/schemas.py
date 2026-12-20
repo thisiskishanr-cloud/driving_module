@@ -4,7 +4,7 @@ import uuid
 from datetime import date, datetime, time
 from typing import Literal
 
-from pydantic import Field, model_validator
+from pydantic import EmailStr, Field, model_validator
 
 from app.core.money import format_inr
 from app.core.schemas import InDateTime, OutSchema, Schema, UTCDateTime, ist_iso
@@ -18,6 +18,11 @@ BookableLessonType = Literal["on_road", "theory", "simulator"]
 
 
 # ---- resources -------------------------------------------------------------------------
+class InstructorLoginIn(Schema):
+    email: EmailStr
+    password: str = Field(min_length=8)
+
+
 class InstructorCreate(Schema):
     full_name: str = Field(min_length=2, max_length=200)
     phone: str = Field(pattern=r"^\+?[0-9 ]{10,15}$")
@@ -29,6 +34,7 @@ class InstructorCreate(Schema):
     shift_end: time
     weekly_off: int | None = Field(None, ge=0, le=6)
     user_id: uuid.UUID | None = None
+    login: InstructorLoginIn | None = Field(None, description="Optionally create an instructor portal account")
 
     @model_validator(mode="after")
     def _shift(self):

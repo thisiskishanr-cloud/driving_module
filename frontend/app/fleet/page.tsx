@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { AddInstructorModal } from "@/components/AddInstructorModal";
 import { ErrorBox } from "@/components/ErrorBox";
 import { ReassignCard } from "@/components/ReassignList";
 import { api } from "@/lib/api";
@@ -120,6 +121,9 @@ export default function FleetPage() {
         </div>
         <div className="flex flex-wrap gap-2">
           {staff && (
+            <AddInstructorButton onCreated={load} />
+          )}
+          {staff && (
             <button
               type="button"
               className="rounded-[12px] border border-line bg-card px-3.5 py-2 text-xs font-semibold text-ink hover:bg-mist"
@@ -206,6 +210,22 @@ export default function FleetPage() {
 // =========================================================================================
 // Vehicles
 // =========================================================================================
+function AddInstructorButton({ onCreated }: { onCreated: () => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="rounded-[12px] border border-line bg-card px-3.5 py-2 text-xs font-semibold text-ink hover:bg-mist"
+      >
+        + Add instructor
+      </button>
+      <AddInstructorModal open={open} onClose={() => setOpen(false)} onCreated={onCreated} />
+    </>
+  );
+}
+
 function Badge({ name, b, detail }: { name: string; b: DueBadge; detail?: string }) {
   return (
     <span
