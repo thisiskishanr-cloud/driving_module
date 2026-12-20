@@ -697,6 +697,29 @@ def reject_absence(ctx: Context, absence_id: uuid.UUID) -> InstructorAbsence:
     return a
 
 
+def delete_absence(ctx: Context, absence_id: uuid.UUID) -> None:
+    """Remove an absence when the instructor becomes present; unblocks scheduling & resolves open alerts."""
+    ctx.require("fleet.manage")
+    a = _absence(ctx, absence_id)
+    affected_ids = [ls.id for ls in _lessons_in_absence(ctx, a)]
+    if affected_ids:
+        open_items = ctx.db.scalars(
+            select(OfficeQueueItem).where(
+                OfficeQueueItem.kind == "instructor_unavailable",
+                OfficeQueueItem.instructor_id == a.instructor_id,
+                OfficeQueueItem.lesson_id.in_(affected_ids),
+                OfficeQueueItem.status == "open",
+            )
+        ).all()
+        for item in open_items:
+            item.status = "resolved"
+            item.resolved_at = ctx.now
+            item.resolved_by = ctx.principal.user_id
+            item.resolution_note = "Instructor returned / absence removed"
+    a.deleted_at = ctx.now
+    ctx.db.flush()
+
+
 def list_absences(ctx: Context, *, upcoming_only: bool = True) -> list[InstructorAbsence]:
     ctx.require("fleet.manage")
     q = select(InstructorAbsence)

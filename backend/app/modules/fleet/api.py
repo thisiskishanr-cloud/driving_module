@@ -160,6 +160,11 @@ def reject_absence(absence_id: uuid.UUID, ctx: Context = Depends(get_ctx)):
     return _absence_out(ctx, service.reject_absence(ctx, absence_id))
 
 
+@router.delete("/absences/{absence_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_absence(absence_id: uuid.UUID, ctx: Context = Depends(get_ctx)):
+    service.delete_absence(ctx, absence_id)
+
+
 @router.post("/instructors/{instructor_id}/absences", response_model=AbsenceOut, status_code=status.HTTP_201_CREATED)
 def report_absence(instructor_id: uuid.UUID, body: AbsenceIn, ctx: Context = Depends(get_ctx)):
     a = service.report_absence(ctx, instructor_id, starts_at=body.starts_at, ends_at=body.ends_at,

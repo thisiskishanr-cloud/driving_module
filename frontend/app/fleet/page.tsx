@@ -729,6 +729,17 @@ function AbsencesView({ onChanged }: { onChanged: () => void }) {
     }
   }
 
+  async function removeAbsence(id: string) {
+    setError(null);
+    try {
+      await api(`/fleet/absences/${id}`, { method: "DELETE" });
+      await load();
+      onChanged();
+    } catch (err) {
+      setError(err);
+    }
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
@@ -789,8 +800,18 @@ function AbsencesView({ onChanged }: { onChanged: () => void }) {
                   {a.status === "pending" ? "Pending approval" : a.status === "rejected" ? "Rejected" : "Approved"}
                 </span>
               </div>
-              <div className="text-xs text-ink-muted">
-                {istDate(a.starts_at)} {istTime(a.starts_at)} – {istTime(a.ends_at)} · {a.reason}
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs text-ink-muted">
+                  {istDate(a.starts_at)} {istTime(a.starts_at)} – {istTime(a.ends_at)} · {a.reason}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => removeAbsence(a.id)}
+                  className="rounded-[8px] border border-line bg-card px-2.5 py-1 text-[11px] font-medium text-ink-muted hover:bg-rose hover:text-[#991B1B]"
+                  title="Remove absence if instructor is present"
+                >
+                  Mark present / Delete
+                </button>
               </div>
             </div>
             {a.status === "pending" ? (
