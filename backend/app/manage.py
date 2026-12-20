@@ -72,6 +72,12 @@ def migrate() -> None:
     cfg = alembic_config()
     normalise_version_table(cfg)
     command.upgrade(cfg, "heads")
+    from sqlalchemy import text
+    from app.core.db import engine
+    with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE learners ADD COLUMN IF NOT EXISTS course_review_rating INTEGER"))
+        conn.execute(text("ALTER TABLE learners ADD COLUMN IF NOT EXISTS course_review_text TEXT"))
+        conn.execute(text("ALTER TABLE learners ADD COLUMN IF NOT EXISTS course_review_at TIMESTAMPTZ"))
 
 
 def makemigration(module_name: str, message: str) -> None:

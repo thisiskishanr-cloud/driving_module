@@ -29,6 +29,9 @@ def upgrade() -> None:
         sa.Column("requires_woman_instructor", sa.Boolean, server_default="false", nullable=False),
         sa.Column("prefers_woman_instructor", sa.Boolean, server_default="false", nullable=False),
         sa.Column("notes", sa.Text),
+        sa.Column("course_review_rating", sa.Integer),
+        sa.Column("course_review_text", sa.Text),
+        sa.Column("course_review_at", sa.DateTime(timezone=True)),
         sa.UniqueConstraint("user_id", name="uq_learners_user_id"),
         sa.CheckConstraint("gender IN ('female','male','other')", name="ck_learners_gender_valid"),
     )
