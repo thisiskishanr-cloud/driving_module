@@ -423,9 +423,36 @@ def run() -> None:
 
             _savepoint_step(db, "history:Kiran Joseph", _kiran_history)
 
-        # --- tomorrow: the busy 07:00 block and a normal day around it ---------------------
+        # --- today + tomorrow: full active days so timetable is populated immediately --------
         tomorrow = today + timedelta(days=1)
         clock = SystemClock()
+        morning_clock = FixedClock(ist_datetime(today, time(5, 30)))
+
+        def has_day_lesson(name: str, day: date) -> bool:
+            day_start = ist_datetime(day, time(0, 0))
+            day_end = ist_datetime(day + timedelta(days=1), time(0, 0))
+            return bool(db.scalar(select(func.count()).select_from(Lesson).where(
+                Lesson.learner_id == enrollment_of[name].learner_id,
+                Lesson.status == "scheduled",
+                Lesson.starts_at >= day_start,
+                Lesson.starts_at < day_end,
+            )))
+
+        today_plan = [
+            ("Aisha Rahman", time(8, 0), {"pickup": True, "pickup_address": "Kadavanthra, Kochi"}),
+            ("Priya Varghese", time(9, 0), {}),
+            ("Arjun Das", time(10, 0), {}),
+            ("Kiran Joseph", time(11, 0), {}),
+            ("Neha Thomas", time(14, 0), {}),
+        ]
+        for name, at, kw in today_plan:
+            if not has_day_lesson(name, today):
+                _savepoint_step(
+                    db,
+                    f"today:{name}:{at}",
+                    lambda name=name, at=at, kw=kw: _book(db, branch.id, morning_clock, enrollment_of[name], today, at, **kw),
+                )
+
         plan = [  # learner, time, extra kwargs. Order matters: it is how the office would book them.
             ("Aisha Rahman", time(7, 0), {}),                   # requires a woman -> Anita/Deepa only
             ("Priya Varghese", time(7, 0), {}),                 # prefers a woman  -> the other woman
@@ -435,12 +462,9 @@ def run() -> None:
             ("Kiran Joseph", time(16, 0), {}),
             ("Priya Varghese", time(17, 0), {}),                # women off shift -> soft preference falls back
         ]
-        fresh = {name: not db.scalar(select(func.count()).select_from(Lesson).where(
-                     Lesson.learner_id == enrollment_of[name].learner_id, Lesson.status == "scheduled",
-                     Lesson.starts_at > now)) for name in enrollment_of}
         for name, at, kw in plan:
-            if fresh[name]:
-                day = tomorrow + timedelta(days=1) if (name, at) == ("Priya Varghese", time(17, 0)) else tomorrow
+            day = tomorrow + timedelta(days=1) if (name, at) == ("Priya Varghese", time(17, 0)) else tomorrow
+            if not has_day_lesson(name, day):
                 _savepoint_step(
                     db,
                     f"tomorrow:{name}:{at}",
