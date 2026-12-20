@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import type { Role } from "@/lib/types";
 import { LearnerNav } from "@/components/learner/LearnerNav";
+import { ChevronIcon, UserIcon } from "@/components/learner/icons";
 
 const OWNER_NAV = [
   { href: "/dashboard", label: "Dashboard", show: () => true },
@@ -58,6 +59,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const profileRef = useRef<HTMLDivElement>(null);
   const isLogin = pathname === "/login";
 
   useEffect(() => {
@@ -71,7 +74,22 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     setMenuOpen(false);
+    setProfileOpen(false);
   }, [pathname]);
+
+  useEffect(() => {
+    if (!profileOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (!profileRef.current?.contains(e.target as Node)) setProfileOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setProfileOpen(false);
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [profileOpen]);
 
   if (isLogin) return <>{children}</>;
   if (loading || !me) {
@@ -132,20 +150,50 @@ export function Shell({ children }: { children: React.ReactNode }) {
               </nav>
             </div>
 
-            <div className="flex items-center gap-2.5 text-sm">
-              <div className="hidden items-center gap-2 sm:flex">
-                <span className="font-medium text-ink">{me.full_name}</span>
-                <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize ${ROLE_CHIP[me.role]}`}>
-                  {me.role}
-                </span>
+            <div className="flex items-center gap-2 text-sm">
+              <div ref={profileRef} className="relative hidden md:block">
+                <button
+                  type="button"
+                  onClick={() => setProfileOpen((v) => !v)}
+                  aria-haspopup="menu"
+                  aria-expanded={profileOpen}
+                  aria-label="Account menu"
+                  className="flex items-center gap-1.5 rounded-full p-1 pr-2 transition-colors hover:bg-black/[0.04]"
+                >
+                  <span className="grid h-9 w-9 place-items-center overflow-hidden rounded-full bg-[#CFD5DC] text-white">
+                    <UserIcon className="h-6 w-6 translate-y-1" />
+                  </span>
+                  <ChevronIcon dir="down" className={`h-4 w-4 text-ink-muted transition-transform duration-200 ${profileOpen ? "rotate-180" : ""}`} />
+                </button>
+                {profileOpen && (
+                  <div
+                    role="menu"
+                    className="ln-pop absolute right-0 top-[calc(100%+10px)] z-30 w-60 rounded-[20px] border border-line bg-white p-2 shadow-float"
+                  >
+                    <div className="flex items-center gap-3 rounded-[14px] px-3 py-2.5">
+                      <span className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-full bg-[#CFD5DC] text-white">
+                        <UserIcon className="h-6 w-6 translate-y-1" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="truncate text-sm font-semibold text-ink">{me.full_name}</div>
+                        <div className="truncate text-xs capitalize text-ink-muted">{me.role}</div>
+                      </div>
+                    </div>
+                    <div className="my-1 h-px bg-line" />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setProfileOpen(false);
+                        logout();
+                      }}
+                      className="w-full rounded-[12px] px-3 py-2 text-left text-sm font-medium text-ink transition-colors hover:bg-mist"
+                    >
+                      Log out
+                    </button>
+                  </div>
+                )}
               </div>
-              <button
-                type="button"
-                onClick={logout}
-                className="hidden rounded-[12px] border border-line bg-cream/60 px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:bg-cream-dark md:inline-flex"
-              >
-                Log out
-              </button>
               <button
                 type="button"
                 onClick={() => setMenuOpen((v) => !v)}
